@@ -1,0 +1,12 @@
+*.tmp
+*.bak
+*.exe
+*.elf
+*.omc
+*.wav
+_*.omv
+_*.cpp
+_backup_*
+linux/omv_linux_runner
+linux/omv_server
+ompivec_github/

@@ -1,0 +1,9 @@
+.git
+_backup_*
+*.exe
+*.elf
+*.wav
+*.tmp
+*.bak
+linux/omv_linux_runner
+linux/omv_server

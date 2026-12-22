@@ -1,0 +1,144 @@
+use "addons\\dev_helpers.oma";
+model omv_ai {
+    vocab = 10494
+    dim = 128
+    heads = 4
+    layers = 2
+    layer embedding(vocab, dim)
+    layer attention(dim, heads)
+    layer ffn(dim, 512)
+    layer linear(dim, vocab)
+}
+
+window(720, 420, "omv_suite (Windows)");
+gpu_init();
+gpu_vsync(0);
+gpu_shader("shaders\\omvtrace.glsl");
+
+i64 running = 1; i64 tab = 1; i64 k = 0; i64 mx = 0; i64 my = 0; i64 md = 0; i64 bench_done = 0;
+i64 vsync_on = 0; i64 sw = 0;
+f64 fov = 1.45; f64 scale = 1.0; i64 bounces = 3;
+i64 py = 170; i64 ay = 170; i64 ph = 80;
+i64 bx = 354; i64 by = 204; i64 bdx = 5; i64 bdy = 4;
+i64 pscore = 0; i64 ascore = 0; i64 pbot = 0; i64 abot = 0; i64 b_bot = 0; i64 rsign = 0; i64 center = 0;
+
+fn reset_ball() {
+    bx = 354; by = 204; bdx = 0 - bdx;
+    i64 r = rand(); i64 rm = r % 5; bdy = rm + 2;
+    rsign = r % 2;
+    if rsign == 0 { bdy = 0 - bdy; }
+}
+
+while running == 1 {
+    mx = mouse_x(); my = mouse_y(); md = mouse_down();
+    k = key("1"); if k == 1 { tab = 1; }
+    k = key("2"); if k == 1 { tab = 2; }
+    k = key("3"); if k == 1 { tab = 3; }
+    k = key("4"); if k == 1 { tab = 4; }
+    k = key("V"); if k == 1 { sw = 1 - vsync_on; vsync_on = sw; gpu_vsync(vsync_on); sleep(180); }
+    if md == 1 {
+        if my >= 0 {
+            if my <= 34 {
+                if mx >= 8   { if mx <= 96  { tab = 1; } }
+                if mx >= 106 { if mx <= 186 { tab = 2; } }
+                if mx >= 194 { if mx <= 284 { tab = 3; } }
+                if mx >= 294 { if mx <= 372 { tab = 4; } }
+            }
+        }
+    }
+
+    gpu_clear(0x0B0E14);
+
+    if tab == 1 {
+        k = key("Q"); if k == 1 { fov = fov - 0.04; if fov < 0.65 { fov = 0.65; } gpu_param("fov", fov); }
+        k = key("E"); if k == 1 { fov = fov + 0.04; if fov > 3.20 { fov = 3.20; } gpu_param("fov", fov); }
+        k = key("Z"); if k == 1 { bounces = bounces - 1; if bounces < 1 { bounces = 1; } gpu_param("bounces", bounces); sleep(120); }
+        k = key("X"); if k == 1 { bounces = bounces + 1; if bounces > 4 { bounces = 4; } gpu_param("bounces", bounces); sleep(120); }
+        k = key("F"); if k == 1 { scale = 0.50; gpu_param("scale", scale); }
+        k = key("G"); if k == 1 { scale = 1.00; gpu_param("scale", scale); }
+        k = key("R"); if k == 1 { gpu_reload("shaders\\omvtrace.glsl"); sleep(150); }
+        omvtrace_draw();
+        gpu_rect(0, 392, 720, 28, 0x0D1117);
+        gpu_rect(0, 391, 720, 1, 0x222A36);
+        gpu_text(8, 399, 2, 0x8B949E, "FOV");   gpu_fnum(48, 399, 2, 0xE6EDF3, fov);
+        gpu_text(162, 399, 2, 0x8B949E, "R");  gpu_num(180, 399, 2, 0xE6EDF3, bounces);
+        gpu_text(212, 399, 2, 0x8B949E, "RES"); gpu_fnum(254, 399, 2, 0xE6EDF3, scale);
+        gpu_text(378, 399, 2, 0x6E7681, "Q/E Z/X F/G V R");
+        gpu_text(618, 399, 2, 0x8B949E, "Windows");
+    }
+
+    if tab == 2 {
+        if my > 36 { if my < 420 { py = my - 40; } }
+        k = key("W"); if k == 1 { py = py - 7; }
+        k = key("UP"); if k == 1 { py = py - 7; }
+        k = key("S"); if k == 1 { py = py + 7; }
+        k = key("DOWN"); if k == 1 { py = py + 7; }
+        if py < 36 { py = 36; } if py > 340 { py = 340; }
+        center = ay + 40;
+        if center < by { ay = ay + 4; } if center > by { ay = ay - 4; }
+        if ay < 36 { ay = 36; } if ay > 340 { ay = 340; }
+        bx = bx + bdx; by = by + bdy;
+        if by < 36 { by = 36; bdy = 0 - bdy; } if by > 408 { by = 408; bdy = 0 - bdy; }
+        b_bot = by + 10;
+        if bx <= 34 { if bx >= 16 { pbot = py + ph; if b_bot >= py { if by <= pbot { bx = 35; bdx = 0 - bdx; } } } }
+        if bx >= 674 { if bx <= 696 { abot = ay + ph; if b_bot >= ay { if by <= abot { bx = 673; bdx = 0 - bdx; } } } }
+        if bx < 0 { ascore = ascore + 1; call reset_ball(); }
+        if bx > 720 { pscore = pscore + 1; call reset_ball(); }
+        gpu_rect(359, 36, 2, 384, 0x222A36);
+        gpu_rect(20, py, 10, ph, 0x58A6FF);
+        gpu_rect(690, ay, 10, ph, 0xF78166);
+        gpu_rect(bx, by, 10, 10, 0xE6EDF3);
+        gpu_num(312, 48, 3, 0x58A6FF, pscore);
+        gpu_num(386, 48, 3, 0xF78166, ascore);
+        sleep(16);
+    }
+
+    if tab == 3 {
+        if bench_done == 0 {
+            ai_bench(omv_ai, 500);
+            ram_bench();
+            omc_bench("omv_suite (Win+Linux).omc");
+            bench_done = 1;
+        }
+        k = key("SPACE"); if k == 1 { bench_done = 0; sleep(150); }
+        label(24, 60, "AI GFLOP/s:");   gpu_fnum(220, 60, 2, 0x3FB950, last_gflops);
+        label(24, 92, "AI time us:");   gpu_num(220, 92, 2, 0xE6EDF3, us);
+        label(24, 124, "CPU cycles:");  gpu_num(220, 124, 2, 0xD29922, cycles);
+        label(24, 156, "RAM GB/s:");    gpu_fnum(220, 156, 2, 0x58A6FF, last_rambw);
+        sep(198);
+        label(24, 222, "OMC load us:"); gpu_num(220, 222, 2, 0x3FB950, last_omc_us);
+        label(24, 254, "OMLZ ratio:");  gpu_num(220, 254, 2, 0xE6EDF3, last_omc_ratio);
+        gpu_text(24, 312, 2, 0x58A6FF, "Space: rerun   V: vsync");
+    }
+
+    if tab == 4 {
+        gpu_text(24, 54, 3, 0xE6EDF3, "Windows x64 v2.2.1");
+        label(24, 108, "Frame us:");  gpu_num(196, 108, 2, 0x3FB950, frame_us);
+        label(24, 138, "FPS:");       gpu_num(196, 138, 2, 0x58A6FF, fps);
+        label(24, 168, "VSync:");     gpu_num(196, 168, 2, 0xE6EDF3, vsync_on);
+        label(24, 198, "RAM GB/s:");  gpu_fnum(196, 198, 2, 0x58A6FF, last_rambw);
+        sep(240);
+        gpu_text(24, 262, 2, 0x6E7681, ".exe Windows  .elf Linux  .omc Both");
+        gpu_text(24, 292, 2, 0x6E7681, "Font: assets/fonts/round.omf");
+        gpu_text(24, 322, 2, 0x6E7681, "Addon: addons/dev_helpers.oma");
+    }
+
+    gpu_rect(0, 0, 720, 34, 0x0D1117);
+    gpu_rect(0, 34, 720, 1, 0x222A36);
+    gpu_text(10, 10, 2, 0x8B949E, "1 Trace");
+    gpu_text(110, 10, 2, 0x8B949E, "2 Pong");
+    gpu_text(198, 10, 2, 0x8B949E, "3 Bench");
+    gpu_text(298, 10, 2, 0x8B949E, "4 Info");
+    if tab == 1 { gpu_rect(10, 32, 84, 2, 0x58A6FF); gpu_text(10, 10, 2, 0xE6EDF3, "1 Trace"); }
+    if tab == 2 { gpu_rect(110, 32, 72, 2, 0x58A6FF); gpu_text(110, 10, 2, 0xE6EDF3, "2 Pong"); }
+    if tab == 3 { gpu_rect(198, 32, 84, 2, 0x58A6FF); gpu_text(198, 10, 2, 0xE6EDF3, "3 Bench"); }
+    if tab == 4 { gpu_rect(298, 32, 72, 2, 0x58A6FF); gpu_text(298, 10, 2, 0xE6EDF3, "4 Info"); }
+    if vsync_on == 1 { gpu_text(490, 10, 2, 0x3FB950, "VS ON"); }
+    if vsync_on == 0 { gpu_text(490, 10, 2, 0x6E7681, "VS OFF"); }
+    gpu_text(586, 10, 2, 0x6E7681, "FPS");
+    fps_hud(634, 10, 2, 0x58A6FF);
+
+    gpu_present();
+    if win_open == 0 { running = 0; }
+    k = key("ESC"); if k == 1 { running = 0; }
+}

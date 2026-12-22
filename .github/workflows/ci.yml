@@ -1,0 +1,29 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build toolchain & suite
+        run: cmd /c build.cmd
+      - name: Test DLL and EXE targets
+        shell: powershell
+        run: |
+          'export fn add2(a, b) { return a + b; }' | Set-Content -Encoding UTF8 test_ci.omv
+          .\ompivec.exe test_ci.omv test_ci.dll --target dll
+          .\ompivec.exe test_ci.omv test_ci.exe --console
+          .\test_ci.exe
+          .\ompivec.exe test_ci.omv test_ci.elf --target linux
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libx11-dev libgl1-mesa-dev libglx-dev mesa-common-dev
+      - name: Build Linux C11 Server and X11 Runner
+        run: |
+          gcc -O2 -std=c11 -Wall -Wextra linux/omv_server.c -o linux/omv_server -pthread
+          gcc -O2 linux/omv_linux_runner.c -o linux/omv_linux_runner -lX11 -lGL -lm -pthread

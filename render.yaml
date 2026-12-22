@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: ompivec-server
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: OMV_HOST
+        value: 0.0.0.0
+      - key: OMV_PUBLIC_DIR
+        value: /app
+      - key: OMV_FILES_DIR
+        value: /app
+      - key: OMV_API_KEY
+        generateValue: true
+      - key: OMV_CORS_ORIGIN
+        value: "*"
+      - key: OMV_RATE_LIMIT
+        value: "120"
+      - key: OMV_ALLOW_PROXY
+        value: "0"

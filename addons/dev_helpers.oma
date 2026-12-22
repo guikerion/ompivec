@@ -1,0 +1,5 @@
+# ompivec addon (.oma) - custom macros, functions & native overrides
+@addon name = dev_helpers
+@desc  Extra UI helper macros for ompivec 2.2.1
+macro sep(y) => gpu_rect(24, $y, 672, 1, 0x222A36);
+macro label(x, y, txt) => gpu_text($x, $y, 2, 0x8B949E, $txt);
