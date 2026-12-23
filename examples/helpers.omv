@@ -1,0 +1,6 @@
+// Shared helper module imported via: import "helpers.omv";
+fn add_with_defer(x) {
+    defer emit "defer:1\n";
+    defer emit "defer:2\n";
+    return x + 10;
+}

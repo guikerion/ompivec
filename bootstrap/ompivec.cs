@@ -11,6 +11,7 @@ class VarInfo {
 }
 class BlockInfo {
     public string Kind; public int StartOrPatch, ExitPatch; public long Limit;
+    public List<int> BreakPatches = new List<int>(), ContinuePatches = new List<int>();
     public BlockInfo(string k, int s, int e, long l) { Kind = k; StartOrPatch = s; ExitPatch = e; Limit = l; }
 }
 class WorkerSpec {
@@ -232,37 +233,37 @@ class AddonEngine {
     }
 }
 class OmpivecCompiler {
-    const int TEXT_RVA       = 0x1000,   TEXT_SIZE      = 0x10000;
-    const int RDATA_RVA      = 0x11000,  RDATA_SIZE     = 0x6000;
-    const int DATA_RVA       = 0x17000,  DATA_SIZE      = 0x2000;
-    const int RSRC_RVA       = 0x19000;
-    const int FB_RVA         = 0x1A000;
-    const int GL_VERT_RVA    = 0x41A000;
-    const int GL_COL_RVA     = 0x61A000;
-    const int SHADER_BUF_RVA = 0x81A000;
-    const int AI_A_RVA       = 0x82A000;
-    const int AI_B_RVA       = 0x83A000;
-    const int AI_C_RVA       = 0x84A000;
-    const int SHADER_LOG_RVA = 0x85A000;
-    const int RAM_BUF_RVA    = 0x869000;
-    const int AUDIO_BUF_RVA  = 0xA69000;
-    const int FONT_BUF_RVA   = 0xAE9000;
-    const int TXT_VERT_RVA   = 0xAF2000;
-    const int TXT_UV_RVA     = 0xB32000;
-    const int TXT_COL_RVA    = 0xB72000;
-    const int HTTP_BUF_RVA   = 0xB89000;
-    const int EVENT_RING_RVA = 0xB99000;
-    const int FILE_BUF_RVA   = 0xBA9000;
-    const int NET_BUF_RVA    = 0xBE9000;
-    const int ENV_BUF_RVA    = 0xBF9000;
-    const int SNAP_META_RVA  = 0xC00000;
-    const int SNAP_DATA_RVA  = 0xC01000;
-    const int WATCH_META_RVA = 0xD01000;
-    const int WATCH_DATA_RVA = 0xD02000;
-    const int PATCH_META_RVA = 0xD42000;
-    const int PATCH_DATA_RVA = 0xD43000;
-    const int MIN_BSS_SIZE   = 0xD60000;
-    int BSS_SIZE = 0xD60000;
+    const int TEXT_RVA       = 0x1000,   TEXT_SIZE      = 0x20000;
+    const int RDATA_RVA      = 0x21000,  RDATA_SIZE     = 0x10000;
+    const int DATA_RVA       = 0x31000,  DATA_SIZE      = 0x8000;
+    const int RSRC_RVA       = 0x39000;
+    const int FB_RVA         = 0x3A000;
+    const int GL_VERT_RVA    = 0x43A000;
+    const int GL_COL_RVA     = 0x63A000;
+    const int SHADER_BUF_RVA = 0x83A000;
+    const int AI_A_RVA       = 0x84A000;
+    const int AI_B_RVA       = 0x85A000;
+    const int AI_C_RVA       = 0x86A000;
+    const int SHADER_LOG_RVA = 0x87A000;
+    const int RAM_BUF_RVA    = 0x889000;
+    const int AUDIO_BUF_RVA  = 0xA89000;
+    const int FONT_BUF_RVA   = 0xB09000;
+    const int TXT_VERT_RVA   = 0xB12000;
+    const int TXT_UV_RVA     = 0xB52000;
+    const int TXT_COL_RVA    = 0xB92000;
+    const int HTTP_BUF_RVA   = 0xBA9000;
+    const int EVENT_RING_RVA = 0xBB9000;
+    const int FILE_BUF_RVA   = 0xBC9000;
+    const int NET_BUF_RVA    = 0xC09000;
+    const int ENV_BUF_RVA    = 0xC19000;
+    const int SNAP_META_RVA  = 0xC20000;
+    const int SNAP_DATA_RVA  = 0xC21000;
+    const int WATCH_META_RVA = 0xD21000;
+    const int WATCH_DATA_RVA = 0xD22000;
+    const int PATCH_META_RVA = 0xD62000;
+    const int PATCH_DATA_RVA = 0xD63000;
+    const int MIN_BSS_SIZE   = 0xD80000;
+    int BSS_SIZE = 0xD80000;
 
     const int HSTDOUT_RVA         = DATA_RVA + 0x00, HSTDIN_RVA          = DATA_RVA + 0x08;
     const int WRITTEN_RVA         = DATA_RVA + 0x10, TICK0_RVA           = DATA_RVA + 0x18;
@@ -323,7 +324,7 @@ class OmpivecCompiler {
     int blitFsSrcRva, blitFsPtrRva, txtVsPtrRva, txtFsPtrRva, smoothPathRva, c16fRva, c21fRva, c128fRva, absMaskRva, errTitleRva, missingShaderRva, importDirSize, iatStartRva, iatTotalSize;
     int lastShaderPathRva = 0, uTRva = 0, uRRva = 0, uMRva = 0, uPRva = 0;
 
-    List<int> gpuRectCalls = new List<int>(), gpuTextCalls = new List<int>(), fpsHudCalls = new List<int>();
+    List<int> gpuRectCalls = new List<int>(), gpuTextCalls = new List<int>(), fpsHudCalls = new List<int>(), fastCopyCalls = new List<int>(), fastFillCalls = new List<int>(), fastSwapCalls = new List<int>(), scanCalls = new List<int>();
     List<int> aiMatmulCalls = new List<int>(), aiWorkerPatches = new List<int>(), shaderReloadCalls = new List<int>(), httpGetCalls = new List<int>(), megaPipeCalls = new List<int>(), audioToneCalls = new List<int>(), hexDumpCalls = new List<int>(), diffCalls = new List<int>(), watchPollCalls = new List<int>(), gemmCalls = new List<int>(), rmsNormCalls = new List<int>(), softmaxCalls = new List<int>(), siluCalls = new List<int>(), gemmI8Calls = new List<int>();
     bool needWin = true, needNet = true, needHttp = true, needAudio = true, needMemProt = true;
     Dictionary<string, OmvStructDef> structs = new Dictionary<string, OmvStructDef>();
@@ -450,7 +451,7 @@ class OmpivecCompiler {
         List<DllImportSpec> dlls = new List<DllImportSpec>();
         DllImportSpec k32 = new DllImportSpec("kernel32.dll",
             "GetStdHandle","WriteFile","ReadFile","CreateFileA","DeleteFileA","ExitProcess","GetTickCount64","QueryPerformanceCounter","QueryPerformanceFrequency",
-            "CreateThread","WaitForMultipleObjects","CloseHandle","Sleep","GetFileAttributesExA","CreateFileMappingA","MapViewOfFile","GetEnvironmentVariableA");
+            "CreateThread","WaitForMultipleObjects","CloseHandle","Sleep","GetFileAttributesExA","CreateFileMappingA","MapViewOfFile","VirtualAlloc","VirtualFree","FlushInstructionCache","GetCurrentProcess","GetEnvironmentVariableA");
         if (needMemProt) k32.Funcs.Add("VirtualProtect");
         dlls.Add(k32);
         if (needNet) dlls.Add(new DllImportSpec("ws2_32.dll",
@@ -1203,11 +1204,14 @@ class OmpivecCompiler {
             if(p<s.Length&&s[p]=='('){
                 p++; int ast=p, d=1; bool iq=false; while(p<s.Length&&d>0){if(s[p]=='"'&&(p==0||s[p-1]!='\\'))iq=!iq;else if(!iq){if(s[p]=='(')d++;else if(s[p]==')')d--;}if(d>0)p++;}
                 string argRaw=s.Substring(ast,p-ast).Trim(); if(p<s.Length&&s[p]==')')p++;
-                if(tok=="mem_r8"||tok=="mem_r16"||tok=="mem_r32"||tok=="mem_r64"){
+                if(tok=="mem_r8"||tok=="mem_r16"||tok=="mem_r32"||tok=="mem_r64"||tok=="mem_ri8"||tok=="mem_ri16"||tok=="mem_ri32"){
                     int aep=0; EmitI64Expr(argRaw,ref aep,0);
                     if(tok=="mem_r8") B(0x48,0x0F,0xB6,0x00);
-                    else if(tok=="mem_r16") B(0x48,0x0F,0xBF,0x00);
+                    else if(tok=="mem_r16") B(0x48,0x0F,0xB7,0x00);
                     else if(tok=="mem_r32") B(0x8B,0x00);
+                    else if(tok=="mem_ri8") B(0x48,0x0F,0xBE,0x00);
+                    else if(tok=="mem_ri16") B(0x48,0x0F,0xBF,0x00);
+                    else if(tok=="mem_ri32") B(0x48,0x63,0x00);
                     else B(0x48,0x8B,0x00);
                 }else if(tok=="addr"){
                     if(!vars.ContainsKey(argRaw)) throw RichErr(curLn,"E001","unknown var '"+argRaw+"' in addr()",argRaw,"declare '"+argRaw+"'");
@@ -1402,7 +1406,52 @@ class OmpivecCompiler {
         JmpRel32Back(pumpL); PatchRel32(doneP, text.Count);
         B(0x48, 0x8B, 0x0D); Rip(HWND_RVA); CallApi("IsWindow"); B(0x48, 0x89, 0x05); Rip(WINOPEN_RVA);
     }
-    void EmitCondJumpFalse(string cond, out int patch) { cachedRaxRva=-1; if(cond.Contains("||")){string[] ps=cond.Split(new string[]{"||"},StringSplitOptions.RemoveEmptyEntries);List<int> tt=new List<int>();for(int k=0;k<ps.Length;k++){int f;EmitCondJumpFalse(ps[k].Trim(),out f);if(k<ps.Length-1){B(0xE9);tt.Add(text.Count);U32(0);PatchRel32(f,text.Count);}else{patch=f;for(int j=0;j<tt.Count;j++)PatchRel32(tt[j],text.Count);cachedRaxRva=-1;return;}}} if(cond.Contains("&&")){string[] ps=cond.Split(new string[]{"&&"},StringSplitOptions.RemoveEmptyEntries);List<int> tf=new List<int>();for(int k=0;k<ps.Length;k++){int f;EmitSingleCondFalse(ps[k].Trim(),out f);tf.Add(f);}B(0xE9);int ok=text.Count;U32(0);for(int j=0;j<tf.Count;j++)PatchRel32(tf[j],text.Count);B(0xE9);patch=text.Count;U32(0);PatchRel32(ok,text.Count);cachedRaxRva=-1;return;} EmitSingleCondFalse(cond,out patch); cachedRaxRva=-1; } void EmitSingleCondFalse(string cond, out int patch) {
+    string[] SplitTopCond(string s, string sep) {
+        List<string> r = new List<string>(); int d = 0, st = 0; bool inQ = false;
+        for (int i = 0; i < s.Length; i++) {
+            if (s[i] == '"' && (i == 0 || s[i - 1] != '\\')) inQ = !inQ;
+            else if (!inQ) {
+                if (s[i] == '(') d++; else if (s[i] == ')') d--;
+                else if (d == 0 && i + sep.Length <= s.Length && string.CompareOrdinal(s, i, sep, 0, sep.Length) == 0) {
+                    r.Add(s.Substring(st, i - st).Trim()); i += sep.Length - 1; st = i + 1;
+                }
+            }
+        }
+        r.Add(s.Substring(st).Trim()); return r.ToArray();
+    }
+    string StripOuterParens(string s) {
+        s = s.Trim();
+        while (s.StartsWith("(") && s.EndsWith(")")) {
+            int d = 0; bool wraps = true;
+            for (int i = 0; i < s.Length; i++) {
+                if (s[i] == '(') d++; else if (s[i] == ')') { d--; if (d == 0 && i < s.Length - 1) { wraps = false; break; } }
+            }
+            if (!wraps) break;
+            s = s.Substring(1, s.Length - 2).Trim();
+        }
+        return s;
+    }
+    void EmitCondJumpFalse(string cond, out int patch) {
+        cachedRaxRva = -1; cond = StripOuterParens(cond);
+        string[] ors = SplitTopCond(cond, "||");
+        if (ors.Length > 1) {
+            List<int> tt = new List<int>();
+            for (int k = 0; k < ors.Length; k++) {
+                int f; EmitCondJumpFalse(ors[k], out f);
+                if (k < ors.Length - 1) { B(0xE9); tt.Add(text.Count); U32(0); PatchRel32(f, text.Count); }
+                else { patch = f; for (int j = 0; j < tt.Count; j++) PatchRel32(tt[j], text.Count); cachedRaxRva = -1; return; }
+            }
+        }
+        string[] ands = SplitTopCond(cond, "&&");
+        if (ands.Length > 1) {
+            List<int> tf = new List<int>();
+            for (int k = 0; k < ands.Length; k++) { int f; EmitCondJumpFalse(ands[k], out f); tf.Add(f); }
+            B(0xE9); int ok = text.Count; U32(0);
+            for (int j = 0; j < tf.Count; j++) PatchRel32(tf[j], text.Count);
+            B(0xE9); patch = text.Count; U32(0); PatchRel32(ok, text.Count); cachedRaxRva = -1; return;
+        }
+        EmitSingleCondFalse(cond, out patch); cachedRaxRva = -1;
+    } void EmitSingleCondFalse(string cond, out int patch) {
         string op; int oi = FindCmpOp(cond, out op);
         if (oi <= 0) {
             int ept = 0; EmitI64Expr(cond.Trim(), ref ept, 0);
@@ -1592,30 +1641,45 @@ class OmpivecCompiler {
                 LoadI32Eax(expr.Substring(15, expr.Length - 16)); B(0x89, 0xC1);
                 B(0xE8); watchPollCalls.Add(text.Count); U32(0); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
             }
+            if (IsWholeCall(expr, "mem_alloc(")) {
+                int ep0 = 0; EmitI64Expr(expr.Substring(10, expr.Length - 11), ref ep0, 0);
+                B(0x48, 0x89, 0xC2, 0x31, 0xC9, 0x41, 0xB8); U32(0x3000); B(0x41, 0xB9, 4, 0, 0, 0);
+                CallApi("VirtualAlloc"); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
+            }
+            if (IsWholeCall(expr, "mem_rip_rel(")) {
+                string[] ps = SplitArgs(expr.Substring(12, expr.Length - 13));
+                int ep0 = 0, ep1 = 0; EmitI64Expr(ps[0], ref ep0, 0); B(0x50); EmitI64Expr(ps[1], ref ep1, 0);
+                B(0x59, 0x48, 0x01, 0xC8, 0x48, 0x63, 0x08, 0x48, 0x83, 0xC0, 4, 0x48, 0x01, 0xC8, 0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
+            }
+            if (IsWholeCall(expr, "mem_scan_next(")) {
+                string[] ps = SplitArgs(expr.Substring(14, expr.Length - 15));
+                int dRva = EmitPatDesc(ps[3], ln);
+                int ep0 = 0, ep1 = 0, ep2 = 0; EmitI64Expr(ps[0], ref ep0, 0); B(0x50); EmitI64Expr(ps[1], ref ep1, 0); B(0x50); EmitI64Expr(ps[2], ref ep2, 0);
+                B(0x49, 0x89, 0xC0, 0x5A, 0x59, 0x4C, 0x8D, 0x0D); Rip(dRva); B(0xE8); scanCalls.Add(text.Count); U32(0);
+                B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
+            }
+            if (IsWholeCall(expr, "mem_find_i32(") || IsWholeCall(expr, "mem_find_i64(")) {
+                bool is64 = expr.StartsWith("mem_find_i64(");
+                string[] ps = SplitArgs(expr.Substring(13, expr.Length - 14));
+                int ep0 = 0, ep1 = 0, ep2 = 0; EmitI64Expr(ps[0], ref ep0, 0); B(0x50); EmitI64Expr(ps[1], ref ep1, 0); B(0x50); EmitI64Expr(ps[2], ref ep2, 0);
+                B(0x49, 0x89, 0xC0, 0x5A, 0x59);
+                B(0x48, 0x85, 0xC9, 0x0F, 0x84); int ff0 = text.Count; U32(0);
+                B(0x48, 0x83, 0xFA, (byte)(is64 ? 8 : 4), 0x0F, 0x8C); int ff1 = text.Count; U32(0);
+                B(0x48, 0x83, 0xEA, (byte)(is64 ? 8 : 4), 0x45, 0x31, 0xC9);
+                int ffL = text.Count; B(0x4C, 0x39, 0xCA, 0x0F, 0x82); int ff2 = text.Count; U32(0);
+                if (is64) B(0x4E, 0x39, 0x04, 0x09, 0x0F, 0x84); else B(0x46, 0x39, 0x04, 0x09, 0x0F, 0x84);
+                int ffHit = text.Count; U32(0);
+                B(0x49, 0xFF, 0xC1); JmpRel32Back(ffL);
+                PatchRel32(ffHit, text.Count); B(0x4C, 0x89, 0xC8, 0xE9); int ffEnd = text.Count; U32(0);
+                int ffFail = text.Count; PatchRel32(ff0, ffFail); PatchRel32(ff1, ffFail); PatchRel32(ff2, ffFail); B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
+                PatchRel32(ffEnd, text.Count); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
+            }
             if (IsWholeCall(expr, "mem_scan_pattern(")) {
                 string[] ps = SplitArgs(expr.Substring(17, expr.Length - 18));
-                string[] toks = ps[2].Trim().Trim((char)34).Split(new char[] { (char)32 }, StringSplitOptions.RemoveEmptyEntries);
-                if (toks.Length == 0 || toks.Length > 127) throw RichErr(ln, "E009", "pattern length must be 1..127 bytes", ps[2], "use hex bytes like \"48 8B ?? 05\"");
-                if (rdataPos + toks.Length * 2 > RDATA_SIZE) throw new Exception("ompivec: .rdata full");
-                byte[] pb = new byte[toks.Length], pm = new byte[toks.Length];
-                for (int ti = 0; ti < toks.Length; ti++) {
-                    if (toks[ti] == "??" || toks[ti] == "?") { pb[ti] = 0; pm[ti] = 0; }
-                    else { pb[ti] = Convert.ToByte(toks[ti], 16); pm[ti] = 0xFF; }
-                }
-                int pbRva = RDATA_RVA + rdataPos; Array.Copy(pb, 0, rdata, rdataPos, pb.Length); rdataPos += pb.Length;
-                int pmRva = RDATA_RVA + rdataPos; Array.Copy(pm, 0, rdata, rdataPos, pm.Length); rdataPos += pm.Length;
-                int ep0=0,ep1=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x49,0x89,0xC1,0x41,0x58); B(0x4D, 0x85, 0xC0, 0x0F, 0x84); int spN0 = text.Count; U32(0); B(0x4D, 0x85, 0xC9, 0x0F, 0x8E); int spN1 = text.Count; U32(0);
-                B(0x49, 0x83, 0xF9, (byte)pb.Length, 0x0F, 0x82); int spFail = text.Count; U32(0);
-                B(0x49, 0x83, 0xE9, (byte)pb.Length, 0x45, 0x31, 0xD2);
-                int spO = text.Count; B(0x4D, 0x39, 0xCA, 0x0F, 0x87); int spFail2 = text.Count; U32(0);
-                B(0x45, 0x31, 0xDB); B(0x48, 0x8D, 0x0D); Rip(pbRva); B(0x48, 0x8D, 0x15); Rip(pmRva);
-                int spI = text.Count; B(0x41, 0x83, 0xFB, (byte)pb.Length, 0x0F, 0x83); int spHit = text.Count; U32(0);
-                B(0x4B, 0x8D, 0x04, 0x1A, 0x41, 0x0F, 0xB6, 0x04, 0x00, 0x42, 0x22, 0x04, 0x1A, 0x42, 0x3A, 0x04, 0x19, 0x0F, 0x85); int spMiss = text.Count; U32(0);
-                B(0x41, 0xFF, 0xC3); JmpRel32Back(spI);
-                PatchRel32(spHit, text.Count); B(0x4C, 0x89, 0xD0); B(0xE9); int spDone = text.Count; U32(0);
-                PatchRel32(spMiss, text.Count); B(0x49, 0xFF, 0xC2); JmpRel32Back(spO);
-                PatchRel32(spFail, text.Count); PatchRel32(spFail2, text.Count); PatchRel32(spN0, text.Count); PatchRel32(spN1, text.Count); B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
-                PatchRel32(spDone, text.Count); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
+                int dRva = EmitPatDesc(ps[2], ln);
+                int ep0 = 0, ep1 = 0; EmitI64Expr(ps[0], ref ep0, 0); B(0x50); EmitI64Expr(ps[1], ref ep1, 0);
+                B(0x48, 0x89, 0xC2, 0x59, 0x45, 0x31, 0xC0, 0x4C, 0x8D, 0x0D); Rip(dRva); B(0xE8); scanCalls.Add(text.Count); U32(0);
+                B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
             }
             if (expr == "ws_init()") {
                 B(0xB9); U32(0x0202); B(0x48, 0x8D, 0x15); Rip(NET_BUF_RVA); CallApi("WSAStartup");
@@ -1689,7 +1753,10 @@ class OmpivecCompiler {
                 B(0x48, 0x89, 0xC1, 0x48, 0xC1, 0xE9, 31, 0x48, 0x31, 0xC8);
                 B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
             }
-            if (IsWholeCall(expr, "mem_r16(")) { int ep=0; EmitI64Expr(expr.Substring(8,expr.Length-9).Trim(),ref ep,0); B(0x48,0x0F,0xBF,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
+            if (IsWholeCall(expr, "mem_r16("))  { int ep=0; EmitI64Expr(expr.Substring(8,expr.Length-9).Trim(),ref ep,0); B(0x48,0x0F,0xB7,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
+            if (IsWholeCall(expr, "mem_ri8("))  { int ep=0; EmitI64Expr(expr.Substring(8,expr.Length-9).Trim(),ref ep,0); B(0x48,0x0F,0xBE,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
+            if (IsWholeCall(expr, "mem_ri16(")) { int ep=0; EmitI64Expr(expr.Substring(9,expr.Length-10).Trim(),ref ep,0); B(0x48,0x0F,0xBF,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
+            if (IsWholeCall(expr, "mem_ri32(")) { int ep=0; EmitI64Expr(expr.Substring(9,expr.Length-10).Trim(),ref ep,0); B(0x48,0x63,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
             if (IsWholeCall(expr, "mem_r64(")) { int ep=0; EmitI64Expr(expr.Substring(8,expr.Length-9).Trim(),ref ep,0); B(0x48,0x8B,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
             if (expr == "rand()") {
                 B(0x48, 0x8B, 0x05); Rip(RNG_RVA); B(0x48, 0x89, 0xC1, 0x48, 0xC1, 0xE9, 0x0C, 0x48, 0x31, 0xC8);
@@ -2356,6 +2423,35 @@ class OmpivecCompiler {
         B(0x48, 0x89, 0x05); Rip(US_RVA);
         B(0x48, 0x83, 0xC4, 0x38, 0xC3);
     }
+    int EmitPatDesc(string rawPat, int ln) {
+        string[] toks = rawPat.Trim().Trim((char)34).Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (toks.Length == 0 || toks.Length > 127) throw RichErr(ln, "E009", "pattern length must be 1..127 bytes", rawPat, "use hex bytes like \"48 8B ?? 05\"");
+        byte[] pb = new byte[toks.Length], pm = new byte[toks.Length];
+        int ancIdx = -1; byte ancByte = 0;
+        for (int ti = 0; ti < toks.Length; ti++) {
+            string tk = toks[ti];
+            if (tk == "??" || tk == "?") { pb[ti] = 0; pm[ti] = 0; }
+            else {
+                byte bv;
+                if (tk.Length != 2 || !byte.TryParse(tk, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out bv))
+                    throw RichErr(ln, "E009", "invalid hex byte '" + tk + "' in pattern", tk, "use 2-digit hex like 48 8B ?? 05");
+                pb[ti] = bv; pm[ti] = 0xFF;
+                if (ancIdx < 0) { ancIdx = ti; ancByte = bv; }
+            }
+        }
+        if (rdataPos + toks.Length * 2 + 40 > RDATA_SIZE) throw new Exception("ompivec: .rdata full");
+        int pbRva = RDATA_RVA + rdataPos; Array.Copy(pb, 0, rdata, rdataPos, pb.Length); rdataPos += pb.Length;
+        int pmRva = RDATA_RVA + rdataPos; Array.Copy(pm, 0, rdata, rdataPos, pm.Length); rdataPos += pm.Length;
+        if ((rdataPos & 7) != 0) rdataPos = (rdataPos + 7) & ~7;
+        int dRva = RDATA_RVA + rdataPos;
+        BitConverter.GetBytes(pb.Length).CopyTo(rdata, rdataPos);
+        BitConverter.GetBytes(ancIdx).CopyTo(rdata, rdataPos + 4);
+        rdata[rdataPos + 8] = ancByte;
+        BitConverter.GetBytes(0x140000000UL + (ulong)pbRva).CopyTo(rdata, rdataPos + 16);
+        BitConverter.GetBytes(0x140000000UL + (ulong)pmRva).CopyTo(rdata, rdataPos + 24);
+        rdataPos += 32;
+        return dRva;
+    }
     void EmitHexNibble() { B(0x24, 0x0F, 0x3C, 0x0A, 0x72, 0x02, 0x04, 0x07, 0x04, 0x30, 0x88, 0x07, 0x48, 0xFF, 0xC7); }
     void EmitHexDumpHelper() {
         if (hexDumpCalls.Count == 0) return;
@@ -2409,35 +2505,142 @@ class OmpivecCompiler {
         EmitFlushPrintBuf(); PatchRel32(dNoP, text.Count); PatchRel32(dEq, text.Count);
         B(0x49, 0xFF, 0xC7); JmpRel32Back(dL);
         PatchRel32(dEnd, text.Count); PatchRel32(dN0, text.Count); PatchRel32(dN1, text.Count); PatchRel32(dN2, text.Count); B(0x48, 0x89, 0xD8);
-        B(0x48, 0x83, 0xC4, 0x38, 0x5F, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0xC3);
+        B(0x48, 0x83, 0xC4, 0x38, 0x5F, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x48, 0x89, 0xEC, 0x5D, 0xC3);
+    }
+    void EmitFastCopyHelper() {
+        if (fastCopyCalls.Count == 0) return;
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < fastCopyCalls.Count; i++) PatchRel32(fastCopyCalls[i], off);
+        B(0x48, 0x85, 0xC9, 0x0F, 0x84); int done0 = text.Count; U32(0);
+        B(0x48, 0x85, 0xD2, 0x0F, 0x84); int done1 = text.Count; U32(0);
+        B(0x4D, 0x85, 0xC0, 0x0F, 0x8E); int done2 = text.Count; U32(0);
+        B(0x48, 0x39, 0xD1, 0x0F, 0x84); int done3 = text.Count; U32(0);
+        B(0x0F, 0x82); int fwd1 = text.Count; U32(0);
+        B(0x4A, 0x8D, 0x04, 0x02, 0x48, 0x39, 0xC1, 0x0F, 0x83); int fwd2 = text.Count; U32(0);
+        B(0x4C, 0x01, 0xC1, 0x4C, 0x01, 0xC2);
+        int bwdL = text.Count; B(0x48, 0xFF, 0xC9, 0x48, 0xFF, 0xCA, 0x8A, 0x02, 0x88, 0x01, 0x49, 0xFF, 0xC8); JnzRel32Back(bwdL);
+        B(0xC3);
+        PatchRel32(fwd1, text.Count); PatchRel32(fwd2, text.Count);
+        AlignText(16); int fvL = text.Count;
+        B(0x49, 0x83, 0xF8, 32, 0x0F, 0x82); int fvEnd = text.Count; U32(0);
+        B(0xC5, 0xFE, 0x6F, 0x02, 0xC5, 0xFE, 0x7F, 0x01, 0x48, 0x83, 0xC2, 32, 0x48, 0x83, 0xC1, 32, 0x49, 0x83, 0xE8, 32); JmpRel32Back(fvL);
+        PatchRel32(fvEnd, text.Count); Vzeroupper();
+        int fqL = text.Count; B(0x49, 0x83, 0xF8, 8, 0x0F, 0x82); int fqEnd = text.Count; U32(0);
+        B(0x48, 0x8B, 0x02, 0x48, 0x89, 0x01, 0x48, 0x83, 0xC2, 8, 0x48, 0x83, 0xC1, 8, 0x49, 0x83, 0xE8, 8); JmpRel32Back(fqL);
+        PatchRel32(fqEnd, text.Count); B(0x4D, 0x85, 0xC0, 0x0F, 0x84); int fbEnd = text.Count; U32(0);
+        int fbL = text.Count; B(0x8A, 0x02, 0x88, 0x01, 0x48, 0xFF, 0xC2, 0x48, 0xFF, 0xC1, 0x49, 0xFF, 0xC8); JnzRel32Back(fbL);
+        int dAll = text.Count; PatchRel32(done0, dAll); PatchRel32(done1, dAll); PatchRel32(done2, dAll); PatchRel32(done3, dAll); PatchRel32(fbEnd, dAll);
+        B(0xC3); usedAvx = true;
+    }
+    void EmitFastFillHelper() {
+        if (fastFillCalls.Count == 0) return;
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < fastFillCalls.Count; i++) PatchRel32(fastFillCalls[i], off);
+        B(0x48, 0x85, 0xC9, 0x0F, 0x84); int d0 = text.Count; U32(0);
+        B(0x4D, 0x85, 0xC0, 0x0F, 0x8E); int d1 = text.Count; U32(0);
+        B(0x25, 0xFF, 0, 0, 0, 0xC5, 0xF9, 0x6E, 0xC0, 0xC4, 0xE2, 0x7D, 0x78, 0xC0);
+        AlignText(16); int fvL = text.Count;
+        B(0x49, 0x83, 0xF8, 32, 0x0F, 0x82); int fvEnd = text.Count; U32(0);
+        B(0xC5, 0xFE, 0x7F, 0x01, 0x48, 0x83, 0xC1, 32, 0x49, 0x83, 0xE8, 32); JmpRel32Back(fvL);
+        PatchRel32(fvEnd, text.Count); Vzeroupper();
+        B(0x4D, 0x85, 0xC0, 0x0F, 0x84); int fbEnd = text.Count; U32(0);
+        int fbL = text.Count; B(0x88, 0x01, 0x48, 0xFF, 0xC1, 0x49, 0xFF, 0xC8); JnzRel32Back(fbL);
+        int dAll = text.Count; PatchRel32(d0, dAll); PatchRel32(d1, dAll); PatchRel32(fbEnd, dAll);
+        B(0xC3); usedAvx = true;
+    }
+    void EmitFastSwapHelper() {
+        if (fastSwapCalls.Count == 0) return;
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < fastSwapCalls.Count; i++) PatchRel32(fastSwapCalls[i], off);
+        B(0x48, 0x85, 0xC9, 0x0F, 0x84); int d0 = text.Count; U32(0);
+        B(0x48, 0x85, 0xD2, 0x0F, 0x84); int d1 = text.Count; U32(0);
+        B(0x48, 0x39, 0xD1, 0x0F, 0x84); int d2 = text.Count; U32(0);
+        B(0x4D, 0x85, 0xC0, 0x0F, 0x8E); int d3 = text.Count; U32(0);
+        AlignText(16); int swV = text.Count;
+        B(0x49, 0x83, 0xF8, 32, 0x0F, 0x82); int swEnd = text.Count; U32(0);
+        B(0xC5, 0xFE, 0x6F, 0x01, 0xC5, 0xFE, 0x6F, 0x0A, 0xC5, 0xFE, 0x7F, 0x02, 0xC5, 0xFE, 0x7F, 0x09);
+        B(0x48, 0x83, 0xC1, 32, 0x48, 0x83, 0xC2, 32, 0x49, 0x83, 0xE8, 32); JmpRel32Back(swV);
+        PatchRel32(swEnd, text.Count); Vzeroupper();
+        B(0x4D, 0x85, 0xC0, 0x0F, 0x84); int sbEnd = text.Count; U32(0);
+        int sbL = text.Count; B(0x8A, 0x01, 0x44, 0x8A, 0x0A, 0x88, 0x02, 0x44, 0x88, 0x09, 0x48, 0xFF, 0xC1, 0x48, 0xFF, 0xC2, 0x49, 0xFF, 0xC8); JnzRel32Back(sbL);
+        int dAll = text.Count; PatchRel32(d0, dAll); PatchRel32(d1, dAll); PatchRel32(d2, dAll); PatchRel32(d3, dAll); PatchRel32(sbEnd, dAll);
+        B(0xC3); usedAvx = true;
+    }
+    void EmitScanHelper() {
+        if (scanCalls.Count == 0) return;
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < scanCalls.Count; i++) PatchRel32(scanCalls[i], off);
+        B(0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x20);
+        B(0x48, 0x85, 0xC9, 0x0F, 0x84); int f0 = text.Count; U32(0);
+        B(0x48, 0x85, 0xD2, 0x0F, 0x8E); int f1 = text.Count; U32(0);
+        B(0x4D, 0x85, 0xC0, 0x0F, 0x88); int f2 = text.Count; U32(0);
+        B(0x49, 0x89, 0xCC, 0x49, 0x89, 0xD5, 0x4C, 0x89, 0xC3);
+        B(0x41, 0x8B, 0x01, 0x48, 0x89, 0x04, 0x24);
+        B(0x4D, 0x63, 0x51, 4, 0x4C, 0x89, 0x54, 0x24, 8);
+        B(0x4D, 0x8B, 0x71, 16, 0x4D, 0x8B, 0x79, 24);
+        B(0x4C, 0x3B, 0x2C, 0x24, 0x0F, 0x82); int f3 = text.Count; U32(0);
+        B(0x4C, 0x2B, 0x2C, 0x24, 0x4C, 0x39, 0xEB, 0x0F, 0x87); int f4 = text.Count; U32(0);
+        B(0x48, 0x83, 0x7C, 0x24, 8, 0, 0x0F, 0x8C); int scStart = text.Count; U32(0);
+        B(0x41, 0x0F, 0xB6, 0x41, 8, 0xC5, 0xF9, 0x6E, 0xC0, 0xC4, 0xE2, 0x7D, 0x78, 0xC0);
+        AlignText(16); int avxL = text.Count;
+        B(0x4C, 0x89, 0xE8, 0x48, 0x29, 0xD8, 0x48, 0x83, 0xF8, 32, 0x0F, 0x82); int scStart2 = text.Count; U32(0);
+        B(0x4B, 0x8D, 0x04, 0x1C, 0x48, 0x03, 0x44, 0x24, 8);
+        B(0xC5, 0xFE, 0x6F, 0x08, 0xC5, 0xF5, 0x74, 0xC8, 0xC5, 0xFD, 0xD7, 0xF9);
+        B(0x85, 0xFF, 0x0F, 0x85); int hMask = text.Count; U32(0);
+        B(0x48, 0x83, 0xC3, 32); JmpRel32Back(avxL);
+        PatchRel32(hMask, text.Count);
+        int bitL = text.Count; B(0x0F, 0xBC, 0xC7, 0x48, 0x8D, 0x34, 0x03, 0x45, 0x31, 0xDB);
+        int vL = text.Count; B(0x4C, 0x3B, 0x1C, 0x24, 0x0F, 0x83); int hit1 = text.Count; U32(0);
+        B(0x4A, 0x8D, 0x04, 0x1E, 0x41, 0x0F, 0xB6, 0x04, 0x04, 0x43, 0x22, 0x04, 0x1F, 0x43, 0x3A, 0x04, 0x1E, 0x0F, 0x85); int miss1 = text.Count; U32(0);
+        B(0x49, 0xFF, 0xC3); JmpRel32Back(vL);
+        PatchRel32(miss1, text.Count); B(0x8D, 0x47, 0xFF, 0x21, 0xC7); JnzRel32Back(bitL);
+        B(0x48, 0x83, 0xC3, 32); JmpRel32Back(avxL);
+        PatchRel32(scStart, text.Count); PatchRel32(scStart2, text.Count);
+        int sO = text.Count; B(0x4C, 0x39, 0xEB, 0x0F, 0x87); int f5 = text.Count; U32(0);
+        B(0x48, 0x89, 0xDE, 0x45, 0x31, 0xDB);
+        int svL = text.Count; B(0x4C, 0x3B, 0x1C, 0x24, 0x0F, 0x83); int hit2 = text.Count; U32(0);
+        B(0x4A, 0x8D, 0x04, 0x1E, 0x41, 0x0F, 0xB6, 0x04, 0x04, 0x43, 0x22, 0x04, 0x1F, 0x43, 0x3A, 0x04, 0x1E, 0x0F, 0x85); int smiss = text.Count; U32(0);
+        B(0x49, 0xFF, 0xC3); JmpRel32Back(svL);
+        PatchRel32(smiss, text.Count); B(0x48, 0xFF, 0xC3); JmpRel32Back(sO);
+        PatchRel32(hit1, text.Count); PatchRel32(hit2, text.Count); B(0x48, 0x89, 0xF0); B(0xE9); int sRet = text.Count; U32(0);
+        int fAll = text.Count; PatchRel32(f0, fAll); PatchRel32(f1, fAll); PatchRel32(f2, fAll); PatchRel32(f3, fAll); PatchRel32(f4, fAll); PatchRel32(f5, fAll);
+        B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
+        PatchRel32(sRet, text.Count); Vzeroupper();
+        B(0x48, 0x83, 0xC4, 0x20, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5F, 0x5E, 0x5B, 0xC3);
+        usedAvx = true;
     }
     void EmitWatchPollHelper() {
         if (watchPollCalls.Count == 0) return;
         AlignText(16); int off = text.Count;
         for (int i = 0; i < watchPollCalls.Count; i++) PatchRel32(watchPollCalls[i], off);
-        B(0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x57, 0x48, 0x83, 0xEC, 0x38);
+        B(0x55, 0x48, 0x89, 0xE5, 0x48, 0x83, 0xE4, 0xF0, 0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x57, 0x48, 0x83, 0xEC, 0x38);
         B(0x83, 0xE1, 15, 0xC1, 0xE1, 6);
         B(0x48, 0x8D, 0x1D); Rip(WATCH_META_RVA); B(0x48, 0x01, 0xCB);
         B(0x48, 0x83, 0x7B, 32, 0, 0x0F, 0x84); int wOff = text.Count; U32(0);
         B(0x4C, 0x8B, 0x23, 0x4C, 0x8B, 0x6B, 8, 0x4C, 0x8B, 0x73, 24, 0x45, 0x31, 0xFF, 0x31, 0xC0, 0x48, 0x89, 0x44, 0x24, 0x30);
         int wL = text.Count; B(0x4D, 0x39, 0xEF, 0x0F, 0x83); int wEnd = text.Count; U32(0);
         B(0x43, 0x0F, 0xB6, 0x04, 0x3C, 0x43, 0x0F, 0xB6, 0x0C, 0x3E, 0x38, 0xC8, 0x0F, 0x84); int wEq = text.Count; U32(0);
-        B(0x48, 0xFF, 0x44, 0x24, 0x30, 0x43, 0x88, 0x04, 0x3E);
-        B(0x48, 0x83, 0x7C, 0x24, 0x30, 1, 0x0F, 0x85); int wNoP = text.Count; U32(0);
+        B(0x48, 0xFF, 0x44, 0x24, 0x30);
+        B(0x48, 0x83, 0x7C, 0x24, 0x30, 8, 0x0F, 0x87); int wNoP = text.Count; U32(0);
         B(0x48, 0x8D, 0x3D); Rip(PRINTBUF_RVA);
         B(0xC6, 0x07, (byte)'[', 0x48, 0xFF, 0xC7, 0xC6, 0x07, (byte)'w', 0x48, 0xFF, 0xC7, 0xC6, 0x07, (byte)']', 0x48, 0xFF, 0xC7, 0xC6, 0x07, (byte)' ', 0x48, 0xFF, 0xC7);
         B(0x48, 0x8B, 0x73, 16);
         int lbL = text.Count; B(0x8A, 0x06, 0x84, 0xC0, 0x74, 0x0A, 0x88, 0x07, 0x48, 0xFF, 0xC6, 0x48, 0xFF, 0xC7); B(0xEB, (byte)(lbL - (text.Count + 2)));
-        B(0xC6, 0x07, (byte)'@', 0x48, 0xFF, 0xC7, 0xC6, 0x07, (byte)'+', 0x48, 0xFF, 0xC7);
+        B(0xC6, 0x07, (byte)'+', 0x48, 0xFF, 0xC7);
         B(0x4C, 0x89, 0xF8); EmitAppendU64(); B(0xC6, 0x07, (byte)':', 0x48, 0xFF, 0xC7);
+        B(0x43, 0x0F, 0xB6, 0x04, 0x3E); EmitAppendU64();
+        B(0xC6, 0x07, (byte)'-', 0x48, 0xFF, 0xC7, 0xC6, 0x07, (byte)'>', 0x48, 0xFF, 0xC7);
         B(0x43, 0x0F, 0xB6, 0x04, 0x3C); EmitAppendU64();
         B(0xC6, 0x07, (byte)' ', 0x48, 0xFF, 0xC7, 0x0F, 0x31, 0x48, 0xC1, 0xE2, 0x20, 0x48, 0x09, 0xD0); EmitAppendU64();
         B(0xC6, 0x07, 13, 0x48, 0xFF, 0xC7, 0xC6, 0x07, 10, 0x48, 0xFF, 0xC7);
-        EmitFlushPrintBuf(); PatchRel32(wNoP, text.Count); PatchRel32(wEq, text.Count);
+        EmitFlushPrintBuf();
+        PatchRel32(wNoP, text.Count);
+        B(0x43, 0x0F, 0xB6, 0x04, 0x3C, 0x43, 0x88, 0x04, 0x3E);
+        PatchRel32(wEq, text.Count);
         B(0x49, 0xFF, 0xC7); JmpRel32Back(wL);
         PatchRel32(wEnd, text.Count); B(0x48, 0x8B, 0x44, 0x24, 0x30); B(0xE9); int wRet = text.Count; U32(0);
         PatchRel32(wOff, text.Count); B(0x31, 0xC0); PatchRel32(wRet, text.Count);
-        B(0x48, 0x83, 0xC4, 0x38, 0x5F, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0xC3);
+        B(0x48, 0x83, 0xC4, 0x38, 0x5F, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0x48, 0x89, 0xEC, 0x5D, 0xC3);
     }
     void EmitWorkers() {
         for (int wi = 0; wi < workers.Count; wi++) {
@@ -2746,7 +2949,7 @@ class OmpivecCompiler {
                s.StartsWith("gemm_") || s.StartsWith("rmsnorm_") || s.StartsWith("softmax_") || s.StartsWith("silu_") || s.StartsWith("mem_") || s.StartsWith("simd_") || s.StartsWith("nn_") || s.StartsWith("http_") || s.StartsWith("mega_") || s.StartsWith("emit ") || s.StartsWith("c_event(") || s.StartsWith("xor_crypt(") || s.StartsWith("ws_") || s.StartsWith("tcp_") || s.StartsWith("env_") || s.StartsWith("file_") || s.StartsWith("asm") || s.StartsWith("arena_") || s.StartsWith("call_ptr(") || s.StartsWith("spawn_thread(") || s.StartsWith("else");
     }
     public byte[] CompileExe(string source, string fileName, Dictionary<string, string> natDict) {
-        srcFile = fileName; source = AddonEngine.Expand(source, string.IsNullOrEmpty(srcDirHint) ? AppDomain.CurrentDomain.BaseDirectory : srcDirHint, notes); srcLines = source.TrimStart('\uFEFF').Split('\n');
+        srcFile = fileName; string effDir = string.IsNullOrEmpty(srcDirHint) ? AppDomain.CurrentDomain.BaseDirectory : srcDirHint; source = OmvV3.ExpandImports(source, effDir, notes); source = AddonEngine.Expand(source, effDir, notes); source = OmvV3.ProtectAsmComments(source); srcLines = source.TrimStart('\uFEFF').Split('\n');
         vars["ms"] = new VarInfo("ms", "i64", false, MS_RVA);
         vars["cycles"] = new VarInfo("cycles", "i64", false, CYC_RVA);
         vars["win_open"] = new VarInfo("win_open", "i64", false, WINOPEN_RVA);
@@ -2773,7 +2976,7 @@ class OmpivecCompiler {
         vars["api_ret"] = new VarInfo("api_ret", "i64", false, API_RET_RVA);
 
         List<string> rawLines = new List<string>(); List<int> rawNums = new List<int>(); PreprocessLines(source, rawLines, rawNums);
-        List<string> lines0 = new List<string>(); List<int> nums0 = new List<int>(); ParseModelsAndPragmas(rawLines, rawNums, lines0, nums0, natDict); List<string> lines1 = new List<string>(); List<int> nums1 = new List<int>(); StructLayoutEngine.ParseAndStrip(lines0, nums0, structs, lines1, nums1, notes); List<string> lines = new List<string>(); List<int> lineNums = new List<int>(); ConstEvalEngine.Process(lines1, nums1, structs, consts, constTables, lines, lineNums, notes); if (customBssSize > 0) BSS_SIZE = Math.Max(MIN_BSS_SIZE, (customBssSize + 0xFFF) & ~0xFFF); for (int fsi = 0; fsi < lines.Count; fsi++) { string fl = lines[fsi]; if (fl.StartsWith("fn ") || fl.StartsWith("export fn ")) { string fh = (fl.StartsWith("export fn ") ? fl.Substring(10) : fl.Substring(3)).Replace("{","").Trim(); int fop2 = fh.IndexOf("("), fcp2 = fh.LastIndexOf(")"); string fnm2 = (fop2 > 0 ? fh.Substring(0, fop2) : fh).Trim(); declaredFns.Add(fnm2); if (!fnParamRvas.ContainsKey(fnm2)) { List<int> pr = new List<int>(); string ps2 = (fop2 > 0 && fcp2 > fop2 + 1) ? fh.Substring(fop2 + 1, fcp2 - fop2 - 1).Trim() : ""; if (ps2.Length > 0) { string[] pns2 = SplitArgs(ps2); for (int pi2 = 0; pi2 < pns2.Length; pi2++) { VarInfo pv2 = AllocVar("__p_" + fnm2 + "_" + pi2 + "_" + pns2[pi2].Trim(), "i64", false); usedVars.Add(pv2.Name); pr.Add(pv2.Rva); } } fnParamRvas[fnm2] = pr; } } } natCfg = NativeConfig.FromDict(natDict); ScanUsedDlls(lines); BuildImports(); foreach (KeyValuePair<string, List<long>> tckv in constTables) { if ((rdataPos & 7) != 0) rdataPos = (rdataPos + 7) & ~7; int trva = RDATA_RVA + rdataPos; for (int ti = 0; ti < tckv.Value.Count; ti++) { if (rdataPos + 8 > RDATA_SIZE) throw new Exception("ompivec: .rdata full"); Array.Copy(BitConverter.GetBytes(tckv.Value[ti]), 0, rdata, rdataPos, 8); rdataPos += 8; } constTableRvas[tckv.Key] = trva; }
+        List<string> lines0 = new List<string>(); List<int> nums0 = new List<int>(); ParseModelsAndPragmas(rawLines, rawNums, lines0, nums0, natDict); List<string> lines1 = new List<string>(); List<int> nums1 = new List<int>(); StructLayoutEngine.ParseAndStrip(lines0, nums0, structs, lines1, nums1, notes); List<string> lines1b = new List<string>(); List<int> nums1b = new List<int>(); OmvV3.TransformHighLevel(lines1, nums1, structs, consts, lines1b, nums1b, notes); List<string> lines = new List<string>(); List<int> lineNums = new List<int>(); ConstEvalEngine.Process(lines1b, nums1b, structs, consts, constTables, lines, lineNums, notes); if (customBssSize > 0) BSS_SIZE = Math.Max(MIN_BSS_SIZE, (customBssSize + 0xFFF) & ~0xFFF); for (int fsi = 0; fsi < lines.Count; fsi++) { string fl = lines[fsi]; if (fl.StartsWith("fn ") || fl.StartsWith("export fn ")) { string fh = (fl.StartsWith("export fn ") ? fl.Substring(10) : fl.Substring(3)).Replace("{","").Trim(); int fop2 = fh.IndexOf("("), fcp2 = fh.LastIndexOf(")"); string fnm2 = (fop2 > 0 ? fh.Substring(0, fop2) : fh).Trim(); declaredFns.Add(fnm2); if (!fnParamRvas.ContainsKey(fnm2)) { List<int> pr = new List<int>(); string ps2 = (fop2 > 0 && fcp2 > fop2 + 1) ? fh.Substring(fop2 + 1, fcp2 - fop2 - 1).Trim() : ""; if (ps2.Length > 0) { string[] pns2 = SplitArgs(ps2); for (int pi2 = 0; pi2 < pns2.Length; pi2++) { VarInfo pv2 = AllocVar("__p_" + fnm2 + "_" + pi2 + "_" + pns2[pi2].Trim(), "i64", false); usedVars.Add(pv2.Name); pr.Add(pv2.Rva); } } fnParamRvas[fnm2] = pr; } } } natCfg = NativeConfig.FromDict(natDict); ScanUsedDlls(lines); BuildImports(); foreach (KeyValuePair<string, List<long>> tckv in constTables) { if ((rdataPos & 7) != 0) rdataPos = (rdataPos + 7) & ~7; int trva = RDATA_RVA + rdataPos; for (int ti = 0; ti < tckv.Value.Count; ti++) { if (rdataPos + 8 > RDATA_SIZE) throw new Exception("ompivec: .rdata full"); Array.Copy(BitConverter.GetBytes(tckv.Value[ti]), 0, rdata, rdataPos, 8); rdataPos += 8; } constTableRvas[tckv.Key] = trva; }
 
         B(0x48, 0x83, 0xEC, 0x78);
         B(0xB9, 0xF5, 0xFF, 0xFF, 0xFF); CallApi("GetStdHandle"); B(0x48, 0x89, 0x05); Rip(HSTDOUT_RVA);
@@ -3368,42 +3571,58 @@ class OmpivecCompiler {
                 int ep1=0; EmitI64Expr(ps[0],ref ep1,0); B(0x50); LoadF64Op(0, ps[1]); B(0x59,0xF2,0x0F,0x11,0x01); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_copy(")) {
                 string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
-                int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x49,0x89,0xC0,0x5A,0x59,0x4D,0x85,0xC0,0x0F,0x8E); int mcE=text.Count; U32(0);
-                int mcL=text.Count; B(0x8A,0x02,0x88,0x01,0x48,0xFF,0xC2,0x48,0xFF,0xC1,0x49,0xFF,0xC8); JnzRel32Back(mcL); PatchRel32(mcE,text.Count); cachedRaxRva=-1;
+                int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0);
+                B(0x49,0x89,0xC0,0x5A,0x59,0xE8); fastCopyCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_fill(")) {
                 string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
-                int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x41,0x58,0x59,0x4D,0x85,0xC0,0x0F,0x8E); int mfE=text.Count; U32(0);
-                int mfL=text.Count; B(0x88,0x01,0x48,0xFF,0xC1,0x49,0xFF,0xC8); JnzRel32Back(mfL); PatchRel32(mfE,text.Count); cachedRaxRva=-1;
+                int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0);
+                B(0x41,0x58,0x59,0xE8); fastFillCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_swap(")) {
                 string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
-                int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x49,0x89,0xC0,0x5A,0x59,0x4D,0x85,0xC0,0x0F,0x8E); int msE=text.Count; U32(0);
-                int msL=text.Count; B(0x8A,0x01,0x44,0x8A,0x0A,0x88,0x02,0x44,0x88,0x09,0x48,0xFF,0xC1,0x48,0xFF,0xC2,0x49,0xFF,0xC8); JnzRel32Back(msL); PatchRel32(msE,text.Count); cachedRaxRva=-1;
+                int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0);
+                B(0x49,0x89,0xC0,0x5A,0x59,0xE8); fastSwapCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_snapshot(")) {
                 string[] ps = SplitArgs(line.Substring(13, line.Length - 14));
-                int slot = ((int)ParseIntLit(ps[0])) & 15; int meta = SNAP_META_RVA + slot * 32, buf = SNAP_DATA_RVA + slot * 65536;
-                int ep1=0,ep2=0; EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x59);
-                B(0x48,0x85,0xC0,0x7F,0x02,0x31,0xC0,0x3D); U32(65536); B(0x76, 0x05, 0xB8); U32(65536);
-                B(0x48,0x89,0x0D); Rip(meta); B(0x48,0x89,0x05); Rip(meta+8); B(0x48,0x8D,0x15); Rip(buf); B(0x48,0x89,0x15); Rip(meta+16);
-                B(0x49,0x89,0xC0,0x4D,0x85,0xC0,0x0F,0x8E); int snE=text.Count; U32(0);
-                int snL=text.Count; B(0x8A,0x01,0x88,0x02,0x48,0xFF,0xC1,0x48,0xFF,0xC2,0x49,0xFF,0xC8); JnzRel32Back(snL); PatchRel32(snE,text.Count); cachedRaxRva=-1;
+                int slot = (int)ParseIntLit(ps[0]); if (slot < 0 || slot > 15) throw RichErr(ln, "E009", "snapshot slot must be 0..15", slot.ToString(), "");
+                int meta = SNAP_META_RVA + slot * 32, buf = SNAP_DATA_RVA + slot * 65536;
+                int ep1=0,ep2=0; EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x5A);
+                B(0x48,0x85,0xC0,0x7F,0x02,0x31,0xC0,0x3D); U32(65536); B(0x76,0x05,0xB8); U32(65536);
+                B(0x48,0x89,0x15); Rip(meta); B(0x48,0x89,0x05); Rip(meta+8); B(0x48,0x8D,0x0D); Rip(buf); B(0x48,0x89,0x0D); Rip(meta+16);
+                B(0x49,0x89,0xC0,0xE8); fastCopyCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_restore(")) {
-                int slot = ((int)ParseIntLit(line.Substring(12, line.Length - 13))) & 15; int meta = SNAP_META_RVA + slot * 32;
-                B(0x48,0x8B,0x0D); Rip(meta); B(0x4C,0x8B,0x05); Rip(meta+8); B(0x48,0x8B,0x15); Rip(meta+16);
-                B(0x48,0x85,0xC9,0x0F,0x84); int srE1=text.Count; U32(0); B(0x4D,0x85,0xC0,0x0F,0x8E); int srE2=text.Count; U32(0);
-                int srL=text.Count; B(0x8A,0x02,0x88,0x01,0x48,0xFF,0xC2,0x48,0xFF,0xC1,0x49,0xFF,0xC8); JnzRel32Back(srL);
-                PatchRel32(srE1,text.Count); PatchRel32(srE2,text.Count); cachedRaxRva=-1;
+                int slot = (int)ParseIntLit(line.Substring(12, line.Length - 13)); if (slot < 0 || slot > 15) throw RichErr(ln, "E009", "snapshot slot must be 0..15", slot.ToString(), "");
+                int meta = SNAP_META_RVA + slot * 32;
+                B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8B,0x15); Rip(meta+16); B(0x4C,0x8B,0x05); Rip(meta+8);
+                B(0xE8); fastCopyCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_watch(")) {
                 string[] ps = SplitArgs(line.Substring(10, line.Length - 11)); int dm;
-                int slot = ((int)ParseIntLit(ps[0])) & 15; int meta = WATCH_META_RVA + slot * 64, buf = WATCH_DATA_RVA + slot * 16384;
+                int slot = (int)ParseIntLit(ps[0]); if (slot < 0 || slot > 15) throw RichErr(ln, "E009", "watch slot must be 0..15", slot.ToString(), "");
+                int meta = WATCH_META_RVA + slot * 64, buf = WATCH_DATA_RVA + slot * 16384;
                 int lRva = AddString(ps[3].Trim().Trim((char)34), out dm, true);
-                int ep1=0,ep2=0; EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x59);
-                B(0x48,0x85,0xC0,0x7F,0x02,0x31,0xC0,0x3D); U32(16384); B(0x76, 0x05, 0xB8); U32(16384);
-                B(0x48,0x89,0x0D); Rip(meta); B(0x48,0x89,0x05); Rip(meta+8);
-                B(0x48,0x8D,0x15); Rip(lRva); B(0x48,0x89,0x15); Rip(meta+16);
-                B(0x48,0x8D,0x15); Rip(buf); B(0x48,0x89,0x15); Rip(meta+24);
+                int ep1=0,ep2=0; EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x5A);
+                B(0x48,0x85,0xC0,0x7F,0x02,0x31,0xC0,0x3D); U32(16384); B(0x76,0x05,0xB8); U32(16384);
+                B(0x48,0x89,0x15); Rip(meta); B(0x48,0x89,0x05); Rip(meta+8);
+                B(0x48,0x8D,0x0D); Rip(lRva); B(0x48,0x89,0x0D); Rip(meta+16);
+                B(0x48,0x8D,0x0D); Rip(buf); B(0x48,0x89,0x0D); Rip(meta+24);
                 B(0x48,0xC7,0x05); RipImm(meta+32, 4); U32(1);
-                B(0x49,0x89,0xC0,0x4D,0x85,0xC0,0x0F,0x8E); int mwE=text.Count; U32(0);
-                int mwL=text.Count; B(0x8A,0x01,0x88,0x02,0x48,0xFF,0xC1,0x48,0xFF,0xC2,0x49,0xFF,0xC8); JnzRel32Back(mwL); PatchRel32(mwE,text.Count); cachedRaxRva=-1;
+                B(0x49,0x89,0xC0,0xE8); fastCopyCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
+            } else if (line.StartsWith("mem_free(")) {
+                int ep0 = 0; EmitI64Expr(line.Substring(9, line.Length - 10), ref ep0, 0);
+                B(0x48, 0x89, 0xC1, 0x31, 0xD2, 0x41, 0xB8); U32(0x8000); CallApi("VirtualFree"); cachedRaxRva = -1;
+            } else if (line.StartsWith("mem_unwatch(")) {
+                int slot = (int)ParseIntLit(line.Substring(12, line.Length - 13));
+                if (slot < 0 || slot > 15) throw RichErr(ln, "E009", "watch slot must be 0..15", slot.ToString(), "");
+                B(0x48, 0xC7, 0x05); RipImm(WATCH_META_RVA + slot * 64 + 32, 4); U32(0); cachedRaxRva = -1;
+            } else if (line == "break") {
+                BlockInfo tgt = null; foreach (BlockInfo bk2 in blocks) { if (bk2.Kind == "while" || bk2.Kind == "loop") { tgt = bk2; break; } }
+                if (tgt == null) throw RichErr(ln, "E007", "break outside loop", "break", "");
+                B(0xE9); tgt.BreakPatches.Add(text.Count); U32(0); cachedRaxRva = -1;
+            } else if (line == "continue") {
+                BlockInfo tgt = null; foreach (BlockInfo bk2 in blocks) { if (bk2.Kind == "while" || bk2.Kind == "loop") { tgt = bk2; break; } }
+                if (tgt == null) throw RichErr(ln, "E007", "continue outside loop", "continue", "");
+                if (tgt.Kind == "while") JmpRel32Back(tgt.StartOrPatch);
+                else { B(0xE9); tgt.ContinuePatches.Add(text.Count); U32(0); }
+                cachedRaxRva = -1;
             } else if (line.StartsWith("mem_watch_poll(")) {
                 LoadI32Eax(line.Substring(15, line.Length - 16)); B(0x89,0xC1,0xE8); watchPollCalls.Add(text.Count); U32(0); B(0x48,0x89,0x05); Rip(API_RET_RVA); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_hexdump(")) {
@@ -3414,30 +3633,37 @@ class OmpivecCompiler {
                 int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x49,0x89,0xC0,0x5A,0x59,0xE8); diffCalls.Add(text.Count); U32(0); B(0x48,0x89,0x05); Rip(API_RET_RVA); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_patch(")) {
                 string[] ps = SplitArgs(line.Substring(10, line.Length - 11));
-                int slot = ((int)ParseIntLit(ps[0])) & 31; int meta = PATCH_META_RVA + slot * 32, bak = PATCH_DATA_RVA + slot * 256;
-                string[] bt = ps[2].Trim().Trim((char)34).Split(new char[] { (char)32 }, StringSplitOptions.RemoveEmptyEntries);
-                if (bt.Length == 0 || bt.Length > 256) throw RichErr(ln, "E009", "patch length must be 1..256 bytes", ps[2], "pass hex bytes like \"90 90\"");
+                int slot = (int)ParseIntLit(ps[0]); if (slot < 0 || slot > 31) throw RichErr(ln, "E009", "patch slot must be 0..31", slot.ToString(), "");
+                int meta = PATCH_META_RVA + slot * 32, bak = PATCH_DATA_RVA + slot * 256;
+                string[] bt = ps[2].Trim().Trim((char)34).Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (bt.Length == 0 || bt.Length > 256) throw RichErr(ln, "E009", "patch length must be 1..256 bytes", ps[2], "");
                 if (rdataPos + bt.Length > RDATA_SIZE) throw new Exception("ompivec: .rdata full");
                 byte[] nb = new byte[bt.Length]; for (int bi=0;bi<nb.Length;bi++) nb[bi]=Convert.ToByte(bt[bi],16);
                 int nbRva = RDATA_RVA + rdataPos; Array.Copy(nb, 0, rdata, rdataPos, nb.Length); rdataPos += nb.Length;
-                int epp=0; EmitI64Expr(ps[1],ref epp,0); B(0x48,0x89,0xC1); B(0x48,0x89,0x0D); Rip(meta); B(0x48,0xC7,0x05); RipImm(meta+8,4); U32((uint)nb.Length);
+                int epp=0; EmitI64Expr(ps[1],ref epp,0);
+                B(0x48,0x83,0xEC,0x30,0x48,0x89,0xC1,0x48,0x89,0x0D); Rip(meta); B(0x48,0xC7,0x05); RipImm(meta+8,4); U32((uint)nb.Length);
                 B(0x48,0x8D,0x15); Rip(bak); B(0x48,0x89,0x15); Rip(meta+16);
-                B(0xBA); U32((uint)nb.Length); B(0x41,0xB8,0x40,0,0,0); B(0x4C,0x8D,0x0D); Rip(OLD_PROT_RVA); CallApi("VirtualProtect");
+                B(0xBA); U32((uint)nb.Length); B(0x41,0xB8,0x40,0,0,0); B(0x4C,0x8D,0x4C,0x24,0x20); CallApi("VirtualProtect");
                 B(0x85,0xC0,0x0F,0x84); int mpFail=text.Count; U32(0);
                 B(0x48,0xC7,0x05); RipImm(meta+24,4); U32(1);
                 B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8D,0x15); Rip(bak); B(0x4C,0x8D,0x0D); Rip(nbRva); B(0x41,0xB8); U32((uint)nb.Length);
                 int mpL=text.Count; B(0x8A,0x01,0x88,0x02,0x41,0x8A,0x01,0x88,0x01,0x48,0xFF,0xC1,0x48,0xFF,0xC2,0x49,0xFF,0xC1,0x41,0xFF,0xC8); JnzRel32Back(mpL);
-                B(0x48,0x8B,0x0D); Rip(meta); B(0xBA); U32((uint)nb.Length); B(0x44,0x8B,0x05); Rip(OLD_PROT_RVA); B(0x4C,0x8D,0x0D); Rip(OLD_PROT_RVA); CallApi("VirtualProtect");
-                PatchRel32(mpFail,text.Count); cachedRaxRva=-1;
+                B(0x48,0x8B,0x0D); Rip(meta); B(0xBA); U32((uint)nb.Length); B(0x44,0x8B,0x44,0x24,0x20); B(0x4C,0x8D,0x4C,0x24,0x20); CallApi("VirtualProtect");
+                CallApi("GetCurrentProcess"); B(0x48,0x89,0xC1); B(0x48,0x8B,0x15); Rip(meta); B(0x4C,0x8B,0x05); Rip(meta+8); CallApi("FlushInstructionCache");
+                PatchRel32(mpFail,text.Count); B(0x48,0x83,0xC4,0x30); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_unpatch(")) {
-                int slot = ((int)ParseIntLit(line.Substring(12, line.Length - 13))) & 31; int meta = PATCH_META_RVA + slot * 32;
+                int slot = (int)ParseIntLit(line.Substring(12, line.Length - 13)); if (slot < 0 || slot > 31) throw RichErr(ln, "E009", "patch slot must be 0..31", slot.ToString(), "");
+                int meta = PATCH_META_RVA + slot * 32;
                 B(0x48,0x83,0x3D); RipImm(meta+24,1); B(0); B(0x0F,0x84); int upSk=text.Count; U32(0);
-                B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8B,0x15); Rip(meta+8); B(0x41,0xB8,0x40,0,0,0); B(0x4C,0x8D,0x0D); Rip(OLD_PROT_RVA); CallApi("VirtualProtect");
+                B(0x48,0x83,0xEC,0x30);
+                B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8B,0x15); Rip(meta+8); B(0x41,0xB8,0x40,0,0,0); B(0x4C,0x8D,0x4C,0x24,0x20); CallApi("VirtualProtect");
                 B(0x85,0xC0,0x0F,0x84); int upFail=text.Count; U32(0);
                 B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8B,0x15); Rip(meta+16); B(0x4C,0x8B,0x05); Rip(meta+8);
                 int upL=text.Count; B(0x8A,0x02,0x88,0x01,0x48,0xFF,0xC2,0x48,0xFF,0xC1,0x49,0xFF,0xC8); JnzRel32Back(upL);
-                B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8B,0x15); Rip(meta+8); B(0x44,0x8B,0x05); Rip(OLD_PROT_RVA); B(0x4C,0x8D,0x0D); Rip(OLD_PROT_RVA); CallApi("VirtualProtect");
-                B(0x48,0xC7,0x05); RipImm(meta+24,4); U32(0); PatchRel32(upFail,text.Count); PatchRel32(upSk,text.Count); cachedRaxRva=-1;
+                B(0x48,0x8B,0x0D); Rip(meta); B(0x48,0x8B,0x15); Rip(meta+8); B(0x44,0x8B,0x44,0x24,0x20); B(0x4C,0x8D,0x4C,0x24,0x20); CallApi("VirtualProtect");
+                CallApi("GetCurrentProcess"); B(0x48,0x89,0xC1); B(0x48,0x8B,0x15); Rip(meta); B(0x4C,0x8B,0x05); Rip(meta+8); CallApi("FlushInstructionCache");
+                B(0x48,0xC7,0x05); RipImm(meta+24,4); U32(0);
+                PatchRel32(upFail,text.Count); B(0x48,0x83,0xC4,0x30); PatchRel32(upSk,text.Count); cachedRaxRva=-1;
             } else if (line.StartsWith("call_ptr(")) {
                 string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
                 B(0x48, 0x83, 0xEC, 0x50);
@@ -3701,8 +3927,8 @@ class OmpivecCompiler {
                 int skipP; EmitCondJumpFalse(cond, out skipP); blocks.Push(new BlockInfo("if", skipP, 0, 0));
             } else if (line == "}") { if(blocks.Count==0) throw RichErr(ln,"E007","unexpected closing brace","}","remove the extra closing brace");
                 BlockInfo blk = blocks.Pop();
-                if(blk.Kind=="loop"){B(0x49,0xFF,0xCC,0x0F,0x85);text.AddRange(BitConverter.GetBytes(blk.StartOrPatch-(text.Count+4)));PatchRel32(blk.ExitPatch,text.Count);B(0x48,0x83,0xC4,0x08,0x41,0x5C);}
-                else if (blk.Kind == "while") { JmpRel32Back(blk.StartOrPatch); PatchRel32(blk.ExitPatch, text.Count); }
+                if(blk.Kind=="loop"){foreach(int cp2 in blk.ContinuePatches)PatchRel32(cp2,text.Count);B(0x49,0xFF,0xCC,0x0F,0x85);text.AddRange(BitConverter.GetBytes(blk.StartOrPatch-(text.Count+4)));PatchRel32(blk.ExitPatch,text.Count);B(0x48,0x83,0xC4,0x08,0x41,0x5C);foreach(int bp2 in blk.BreakPatches)PatchRel32(bp2,text.Count);}
+                else if (blk.Kind == "while") { JmpRel32Back(blk.StartOrPatch); PatchRel32(blk.ExitPatch, text.Count); foreach (int bp2 in blk.BreakPatches) PatchRel32(bp2, text.Count); }
                 else if (blk.Kind == "if") { if (i + 1 < lines.Count && lines[i + 1].Trim().StartsWith("else") && lines[i + 1].Trim().EndsWith("{")) { B(0xE9); int endElseP = text.Count; U32(0); PatchRel32(blk.StartOrPatch, text.Count); blocks.Push(new BlockInfo("else", endElseP, 0, 0)); cachedRaxRva = -1; i++; } else { PatchRel32(blk.StartOrPatch, text.Count); cachedRaxRva = -1; } } else if (blk.Kind == "else") { PatchRel32(blk.StartOrPatch, text.Count); cachedRaxRva = -1; }
                 else if (blk.Kind == "if_true") { if (i + 1 < lines.Count && lines[i + 1].Trim().StartsWith("else") && lines[i + 1].Trim().EndsWith("{")) { i++; int dp = 1; while (dp > 0 && ++i < lines.Count) { if (lines[i].EndsWith("{")) dp++; else if (lines[i] == "}") dp--; } } }
                 else if (blk.Kind == "fn") { if(fnSavedVars.Count>0){Dictionary<string,VarInfo> sv=fnSavedVars.Pop();foreach(KeyValuePair<string,VarInfo> kv in sv){if(kv.Value==null)vars.Remove(kv.Key);else vars[kv.Key]=kv.Value;}} cachedRaxRva=-1; B(0x48, 0x83, 0xC4, 0x78, 0xC3); PatchRel32(blk.StartOrPatch, text.Count); } else if (blk.Kind == "bench") { int bRva=blk.StartOrPatch; string bn=benchNames[blk.ExitPatch]; string crlf=((char)13).ToString()+(char)10; B(0x0F,0x31,0x48,0xC1,0xE2,0x20,0x48,0x09,0xD0,0x48,0x2B,0x05);Rip(bRva+8);B(0x48,0x89,0x05);Rip(CYC_RVA);B(0x48,0x8D,0x0D);Rip(TMP_LEN_RVA);CallApi("QueryPerformanceCounter");B(0x48,0x8B,0x05);Rip(TMP_LEN_RVA);B(0x48,0x2B,0x05);Rip(bRva);B(0x48,0xC7,0xC1);U32(1000000);B(0x48,0xF7,0xE1,0x48,0xF7,0x35);Rip(QPC_FREQ_RVA);B(0x48,0x89,0x05);Rip(US_RVA);B(0x31,0xD2,0x48,0xC7,0xC1);U32(1000);B(0x48,0xF7,0xF1,0x48,0x89,0x05);Rip(MS_RVA);EmitWriteStr("[bench] "+bn+": ");B(0x48,0x8D,0x3D);Rip(PRINTBUF_RVA);B(0x48,0x8B,0x05);Rip(US_RVA);EmitAppendU64();EmitFlushPrintBuf();EmitWriteStr(" us (");B(0x48,0x8D,0x3D);Rip(PRINTBUF_RVA);B(0x48,0x8B,0x05);Rip(CYC_RVA);EmitAppendU64();EmitFlushPrintBuf();EmitWriteStr(" cycles)"+crlf);cachedRaxRva=-1; }
@@ -3771,7 +3997,7 @@ class OmpivecCompiler {
         foreach (KeyValuePair<string, VarInfo> kv in vars) {
             if (kv.Value.Rva >= DATA_RVA + 0x610 && !usedVars.Contains(kv.Key)) warnings.Add(srcFile + ": warning[W001]: variable '" + kv.Key + "' declared/assigned but never read");
         }
-        EmitShaderReloadHelper(); EmitFpsHudHelper(); EmitGpuTextHelper(); EmitGpuRectHelper(); EmitMegaPipelineHelper(); EmitRmsNormHelper(); EmitSoftmaxHelper(); EmitSiluHelper(); EmitGemmI8F32Helper(); EmitGemmF32Helper(); EmitAiMatmulHelper(); EmitHttpHelper(); EmitAudioToneHelper(); EmitHexDumpHelper(); EmitDiffHelper(); EmitWatchPollHelper(); EmitWorkers();
+        EmitShaderReloadHelper(); EmitFpsHudHelper(); EmitGpuTextHelper(); EmitGpuRectHelper(); EmitMegaPipelineHelper(); EmitRmsNormHelper(); EmitSoftmaxHelper(); EmitSiluHelper(); EmitGemmI8F32Helper(); EmitGemmF32Helper(); EmitAiMatmulHelper(); EmitHttpHelper(); EmitAudioToneHelper(); EmitFastCopyHelper(); EmitFastFillHelper(); EmitFastSwapHelper(); EmitScanHelper(); EmitHexDumpHelper(); EmitDiffHelper(); EmitWatchPollHelper(); EmitWorkers();
         return BuildPE64();
     }
 
@@ -3881,7 +4107,7 @@ class OmpivecCompiler {
                 }
             }
             if (expectedCrc != 0 && SoftCrc32(outSh, 0, di) != expectedCrc) { Console.Error.WriteLine("OMCV CRC32 mismatch"); return 1; }
-            string tmpDir = Path.Combine(Path.GetTempPath(), "omc_run_" + Path.GetFileNameWithoutExtension(omcP) + "_" + Process.GetCurrentProcess().Id + "_" + Environment.TickCount);
+            try { foreach (string oldD in Directory.GetDirectories(Path.GetTempPath(), "omc_run_*")) { if ((DateTime.UtcNow - Directory.GetLastWriteTimeUtc(oldD)).TotalHours > 1) try { Directory.Delete(oldD, true); } catch { } } } catch { } string tmpDir = Path.Combine(Path.GetTempPath(), "omc_run_" + Path.GetFileNameWithoutExtension(omcP) + "_" + Process.GetCurrentProcess().Id + "_" + Environment.TickCount);
             Directory.CreateDirectory(Path.Combine(tmpDir, "shaders"));
             File.WriteAllBytes(Path.Combine(tmpDir, "shaders", "omvtrace.glsl"), outSh);
             string sf = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "fonts", "smooth.bin");
@@ -3977,7 +4203,7 @@ class OmpivecCompiler {
                 c.PreprocessLines(src,rL,rN); c.ParseModelsAndPragmas(rL,rN,oL,oN,natDict);
                 StructLayoutEngine.ParseAndStrip(oL,oN,c.structs,oL2,oN2,c.notes);
                 List<string> oL3=new List<string>(); List<int> oN3=new List<int>();
-                ConstEvalEngine.Process(oL2,oN2,c.structs,c.consts,c.constTables,oL3,oN3,c.notes);
+                List<string> oL2b=new List<string>(); List<int> oN2b=new List<int>(); OmvV3.TransformHighLevel(oL2,oN2,c.structs,c.consts,oL2b,oN2b,c.notes); ConstEvalEngine.Process(oL2b,oN2b,c.structs,c.consts,c.constTables,oL3,oN3,c.notes);
                 string outFile = (pos.Count >= 2) ? pos[1] : Path.ChangeExtension(srcPath, ".dll");
                 int ec; byte[] dll = Pe64DllBuilder.Build(Path.GetFileName(outFile), oL3, c.structs, c.consts, out ec);
                 File.WriteAllBytes(outFile, dll);

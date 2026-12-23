@@ -1,0 +1,64 @@
+import "helpers.omv";
+
+enum Mode { Idle, Run = 5, Stop }
+bitflags Perms { Read = 1, Write = 2, Exec = 4 }
+
+#[repr(C)]
+struct Player {
+    tag: u8;
+    hp: u32;
+    delta: i16;
+    id: u64;
+}
+
+i64 p_raw = mem_alloc(128);
+ptr<Player> p = p_raw;
+p->tag = 7;
+p->hp = 100;
+p->hp += 25;
+p->delta = -42;
+p->id = 0x11223344;
+
+emit "hp="; emit p->hp;
+emit "delta_signed="; emit p->delta;
+emit "perms="; emit Perms.Read | Perms.Exec;
+
+i64 mode = Mode.Run;
+switch mode {
+    case Mode.Run {
+        emit "switch=OK\n";
+    }
+    default {
+        emit "switch=FAIL\n";
+    }
+}
+
+i64 sum = 0;
+for i in 0..10 {
+    if i == 8 { break; }
+    if (i % 2) == 1 { continue; }
+    sum += i;
+}
+emit "for_sum="; emit sum;
+
+i64 a = 1; i64 b = 9; i64 c = 3;
+if (a == 1 || b == 2) && c == 3 {
+    emit "paren_cond=OK\n";
+} else if c == 4 {
+    emit "paren_cond=ELSEIF\n";
+} else {
+    emit "paren_cond=FAIL\n";
+}
+
+i64 asm_out = 0;
+asm {
+    mov rax, 40 ; standard x86 semicolon comment!
+    add rax, 2  ; add two
+    mov asm_out, rax
+}
+emit "asm="; emit asm_out;
+
+i64 dr = add_with_defer(5);
+emit "defer_ret="; emit dr;
+
+mem_free(p_raw);

@@ -1,0 +1,21 @@
+{
+  "name": "ompivec-omv",
+  "displayName": "ompivec (.omv)",
+  "description": "Syntax highlighting for ompivec (.omv) systems language",
+  "version": "2.1.0",
+  "engines": { "vscode": "^1.70.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{
+      "id": "omv",
+      "aliases": ["ompivec", "omv"],
+      "extensions": [".omv", ".oma"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "omv",
+      "scopeName": "source.omv",
+      "path": "./syntaxes/omv.tmLanguage.json"
+    }]
+  }
+}

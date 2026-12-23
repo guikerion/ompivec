@@ -778,11 +778,14 @@ static class Pe64DllBuilder {
             int st = p; while (p < s.Length && (char.IsLetterOrDigit(s[p]) || s[p] == '_')) p++;
             string tok = s.Substring(st, p - st);
             while (p < s.Length && (s[p] == ' ' || s[p] == '\t')) p++;
-            if ((tok == "mem_r8" || tok == "mem_r16" || tok == "mem_r32" || tok == "mem_r64") && p < s.Length && s[p] == '(') {
+            if ((tok == "mem_r8" || tok == "mem_r16" || tok == "mem_r32" || tok == "mem_r64" || tok == "mem_ri8" || tok == "mem_ri16" || tok == "mem_ri32") && p < s.Length && s[p] == '(') {
                 p++; EmitExpr(s, ref p, 0, text, loc); while (p < s.Length && (s[p] == ' ' || s[p] == '\t')) p++; if (p < s.Length && s[p] == ')') p++;
                 if (tok == "mem_r8") text.AddRange(new byte[] { 0x48, 0x0F, 0xB6, 0x00 });
-                else if (tok == "mem_r16") text.AddRange(new byte[] { 0x48, 0x0F, 0xBF, 0x00 });
+                else if (tok == "mem_r16") text.AddRange(new byte[] { 0x48, 0x0F, 0xB7, 0x00 });
                 else if (tok == "mem_r32") text.AddRange(new byte[] { 0x8B, 0x00 });
+                else if (tok == "mem_ri8") text.AddRange(new byte[] { 0x48, 0x0F, 0xBE, 0x00 });
+                else if (tok == "mem_ri16") text.AddRange(new byte[] { 0x48, 0x0F, 0xBF, 0x00 });
+                else if (tok == "mem_ri32") text.AddRange(new byte[] { 0x48, 0x63, 0x00 });
                 else text.AddRange(new byte[] { 0x48, 0x8B, 0x00 });
             } else if (loc.ContainsKey(tok)) text.AddRange(new byte[] { 0x48, 0x8B, 0x45, (byte)(256 - loc[tok]) });
             else {

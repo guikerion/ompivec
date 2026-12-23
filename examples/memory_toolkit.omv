@@ -1,0 +1,43 @@
+i64 buf = mem_alloc(256);
+i64 buf2 = mem_alloc(256);
+mem_fill(buf, 0, 256);
+
+// Overlap-safe AVX2 memmove test (shift right by 2 bytes)
+mem_w8(buf, 0x41); mem_w8(buf + 1, 0x42); mem_w8(buf + 2, 0x43); mem_w8(buf + 3, 0x44);
+mem_copy(buf + 2, buf, 4);
+emit "overlap_b2="; emit mem_r8(buf + 2);
+emit "overlap_b5="; emit mem_r8(buf + 5);
+
+// Signed vs unsigned 16-bit read symmetry
+mem_w16(buf + 16, 0xBEEF);
+emit "u16="; emit mem_r16(buf + 16);
+emit "i16="; emit mem_ri16(buf + 16);
+
+// AVX2 anchor AOB pattern scan + scan_next across > 64 bytes
+mem_w8(buf + 10, 0xDE); mem_w8(buf + 11, 0x11); mem_w8(buf + 12, 0xAD);
+mem_w8(buf + 96, 0xDE); mem_w8(buf + 97, 0x99); mem_w8(buf + 98, 0xAD);
+i64 h1 = mem_scan_pattern(buf, 200, "DE ?? AD");
+i64 h2 = mem_scan_next(buf, 200, h1 + 1, "DE ?? AD");
+emit "scan1="; emit h1;
+emit "scan2="; emit h2;
+
+// mem_find_i32 & mem_swap (AVX2 32B path)
+mem_w32(buf + 40, 0x1337C0DE);
+i64 fi = mem_find_i32(buf, 128, 0x1337C0DE);
+emit "find_i32="; emit fi;
+mem_fill(buf2, 0x55, 64);
+mem_swap(buf, buf2, 64);
+emit "swapped0="; emit mem_r8(buf);
+
+// Watchpoints v2 (old -> new) + unwatch
+mem_watch(0, buf + 16, 8, "sig");
+mem_w8(buf + 16, 0x7F);
+i64 wd = mem_watch_poll(0);
+emit "watch_diffs="; emit wd;
+mem_unwatch(0);
+mem_w8(buf + 16, 0x22);
+i64 wd2 = mem_watch_poll(0);
+emit "after_unwatch="; emit wd2;
+
+mem_free(buf);
+mem_free(buf2);

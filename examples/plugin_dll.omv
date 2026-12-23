@@ -1,0 +1,13 @@
+#[repr(C)]
+struct Stats {
+    u16_val: u16;
+    i16_val: i16;
+}
+
+export fn read_u16_ptr(p) {
+    return mem_r16(p);
+}
+
+export fn read_i16_ptr(p) {
+    return mem_ri16(p);
+}

@@ -171,7 +171,7 @@ static int json_get_str(const char *s, const char *key, char *out, size_t cap) {
         if (match && *p == '"') {
             p++; size_t j = 0;
             while (*p && *p != '"' && j + 1 < cap) {
-                if (*p == '\\' && p[1]) { p++; out[j++] = (*p=='n')?'\n':(*p=='r')?'\r':(*p=='t')?'\t':*p; }
+                if (*p == '\\' && p[1]) { p++; switch (*p) { case 'n': out[j++]='\n'; break; case 'r': out[j++]='\r'; break; case 't': out[j++]='\t'; break; case 'u': if (isxdigit((unsigned char)p[1])&&isxdigit((unsigned char)p[2])&&isxdigit((unsigned char)p[3])&&isxdigit((unsigned char)p[4])) { char hx[5]={p[1],p[2],p[3],p[4],0}; unsigned cp=(unsigned)strtoul(hx,NULL,16); p+=4; if(cp<128) out[j++]=(char)cp; else out[j++]='?'; } break; default: out[j++]=*p; break; } }
                 else out[j++] = *p;
                 p++;
             }

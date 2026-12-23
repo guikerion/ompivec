@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "ompivec",
+  "scopeName": "source.omv",
+  "patterns": [
+    { "name": "comment.line.double-slash.omv", "match": "//.*$" },
+    { "name": "string.quoted.double.omv", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.omv", "match": "\\\\." }] },
+    { "name": "meta.attribute.omv", "match": "#\\[[^\\]]+\\]|@[a-zA-Z_][a-zA-Z0-9_]*" },
+    { "name": "keyword.control.omv", "match": "\\b(if|else|while|for|in|loop|repeat|break|continue|switch|case|default|return|defer|fn|export|import|use|model|layer|struct|enum|bitflags|const|const_table|asm|parallel|budget|bench|emit|call|macro|rewrite)\\b" },
+    { "name": "storage.type.omv", "match": "\\b(i8|u8|i16|u16|i32|u32|i64|u64|f32|f64|bool|ptr|unit|v3|v3x4|v3x8f)\\b" },
+    { "name": "constant.numeric.omv", "match": "\\b(0[xX][0-9a-fA-F]+|[0-9]+(\\.[0-9]+)?)\\b" },
+    { "name": "entity.name.function.omv", "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*(?=\\()" }
+  ]
+}
