@@ -1433,6 +1433,11 @@ class OmpivecCompiler {
     }
     void EmitCondJumpFalse(string cond, out int patch) {
         cachedRaxRva = -1; cond = StripOuterParens(cond);
+        if (cond.StartsWith("!(") && cond.EndsWith(")")) {
+            int dInv = 0; bool wInv = true;
+            for (int ii = 1; ii < cond.Length; ii++) { if (cond[ii] == '(') dInv++; else if (cond[ii] == ')') { dInv--; if (dInv == 0 && ii < cond.Length - 1) { wInv = false; break; } } }
+            if (wInv) { int invP; EmitCondJumpFalse(cond.Substring(1), out invP); B(0xE9); patch = text.Count; U32(0); PatchRel32(invP, text.Count); cachedRaxRva = -1; return; }
+        }
         string[] ors = SplitTopCond(cond, "||");
         if (ors.Length > 1) {
             List<int> tt = new List<int>();
