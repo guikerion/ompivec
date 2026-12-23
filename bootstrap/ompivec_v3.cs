@@ -133,7 +133,7 @@ static class OmvV3 {
             if (TryParsePtrDecl(l, structs, out ptStruct, out ptVar, out ptRhs)) {
                 ptrTypes[ptVar] = ptStruct;
                 l = "i64 " + ptVar + " = " + ptRhs;
-            }
+            } else l = NormalizeVarTypeAndBools(l);
 
             // Rewrite p->field writes & reads
             l = RewriteArrow(l, ptrTypes, structs, ln);
@@ -264,6 +264,30 @@ static class OmvV3 {
         return sb.ToString();
     }
 
+    static string NormalizeVarTypeAndBools(string l) {
+        if (!l.StartsWith("#") && !l.StartsWith("@")) {
+            string[] iAliases = new string[] { "u8 ","i8 ","u16 ","i16 ","u32 ","i32 ","u64 ","bool ","ptr ","usize ","isize " };
+            for (int k = 0; k < iAliases.Length; k++) {
+                if (l.StartsWith(iAliases[k]) && l.IndexOf('=') > 0) { l = "i64 " + l.Substring(iAliases[k].Length); break; }
+            }
+            if (l.StartsWith("f32 ") && l.IndexOf('=') > 0) l = "f64 " + l.Substring(4);
+            if (l.Contains("true") || l.Contains("false")) l = ReplaceBoolWords(l);
+        }
+        return l;
+    }
+    static string ReplaceBoolWords(string s) {
+        StringBuilder sb = new StringBuilder(); bool inQ = false; int i = 0;
+        while (i < s.Length) {
+            if (s[i] == '"' && (i == 0 || s[i - 1] != '\\')) { inQ = !inQ; sb.Append(s[i++]); continue; }
+            if (!inQ && (char.IsLetter(s[i]) || s[i] == '_')) {
+                int st = i; while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_')) i++;
+                string w = s.Substring(st, i - st);
+                sb.Append(w == "true" ? "1" : w == "false" ? "0" : w); continue;
+            }
+            sb.Append(s[i++]);
+        }
+        return sb.ToString();
+    }
     static int FindOutsideQuotes(string s, string pat) {
         bool inQ = false;
         for (int i = 0; i + pat.Length <= s.Length; i++) {
@@ -283,7 +307,7 @@ static class OmvV3 {
             if (oi > 0) {
                 string lhs = l.Substring(0, oi).Trim(), rhs = l.Substring(oi + ops[i].Length).Trim();
                 string bop = ops[i].Substring(0, ops[i].Length - 1);
-                return lhs + " = " + lhs + " " + bop + " (" + rhs + ")";
+                bool simple = true; for (int k = 0; k < rhs.Length; k++) if (!char.IsLetterOrDigit(rhs[k]) && rhs[k] != '_') { simple = false; break; } return simple ? (lhs + " = " + lhs + " " + bop + " " + rhs) : (lhs + " = " + lhs + " " + bop + " (" + rhs + ")");
             }
         }
         return l;

@@ -1229,7 +1229,7 @@ class OmpivecCompiler {
                     }
                     B(0xE9);int pcOk=text.Count;U32(0);for(int z=0;z<zJ.Count;z++)PatchRel32(zJ[z],text.Count);
                     B(0x31,0xC0);PatchRel32(pcOk,text.Count);
-                }else if(fnOffsets.ContainsKey(tok)||declaredFns.Contains(tok)){
+                }else if(tok=="mem_rip_rel"){string[] ps=SplitArgs(argRaw);int ep0=0,ep1=0;EmitI64Expr(ps[0],ref ep0,0);B(0x50);EmitI64Expr(ps[1],ref ep1,0);B(0x59,0x48,0x01,0xC8,0x48,0x63,0x08,0x48,0x83,0xC0,4,0x48,0x01,0xC8);}else if(tok=="mem_scan_pattern"){string[] ps=SplitArgs(argRaw);int dRva=EmitPatDesc(ps[2],curLn);int ep0=0,ep1=0;EmitI64Expr(ps[0],ref ep0,0);B(0x50);EmitI64Expr(ps[1],ref ep1,0);B(0x48,0x89,0xC2,0x59,0x45,0x31,0xC0,0x4C,0x8D,0x0D);Rip(dRva);B(0xE8);scanCalls.Add(text.Count);U32(0);}else if(tok=="mem_scan_next"){string[] ps=SplitArgs(argRaw);int dRva=EmitPatDesc(ps[3],curLn);int ep0=0,ep1=0,ep2=0;EmitI64Expr(ps[0],ref ep0,0);B(0x50);EmitI64Expr(ps[1],ref ep1,0);B(0x50);EmitI64Expr(ps[2],ref ep2,0);B(0x49,0x89,0xC0,0x5A,0x59,0x4C,0x8D,0x0D);Rip(dRva);B(0xE8);scanCalls.Add(text.Count);U32(0);}else if(tok=="mem_find_i32"||tok=="mem_find_i64"){bool is64=(tok=="mem_find_i64");string[] ps=SplitArgs(argRaw);int ep0=0,ep1=0,ep2=0;EmitI64Expr(ps[0],ref ep0,0);B(0x50);EmitI64Expr(ps[1],ref ep1,0);B(0x50);EmitI64Expr(ps[2],ref ep2,0);B(0x49,0x89,0xC0,0x5A,0x59,0x48,0x85,0xC9,0x0F,0x84);int ff0=text.Count;U32(0);B(0x48,0x83,0xFA,(byte)(is64?8:4),0x0F,0x8C);int ff1=text.Count;U32(0);B(0x48,0x83,0xEA,(byte)(is64?8:4),0x45,0x31,0xC9);int ffL=text.Count;B(0x4C,0x39,0xCA,0x0F,0x82);int ff2=text.Count;U32(0);if(is64)B(0x4E,0x39,0x04,0x09,0x0F,0x84);else B(0x46,0x39,0x04,0x09,0x0F,0x84);int ffHit=text.Count;U32(0);B(0x49,0xFF,0xC1);JmpRel32Back(ffL);PatchRel32(ffHit,text.Count);B(0x4C,0x89,0xC8,0xE9);int ffEnd=text.Count;U32(0);int ffFail=text.Count;PatchRel32(ff0,ffFail);PatchRel32(ff1,ffFail);PatchRel32(ff2,ffFail);B(0x48,0xC7,0xC0);U32(0xFFFFFFFFu);PatchRel32(ffEnd,text.Count);}else if(fnOffsets.ContainsKey(tok)||declaredFns.Contains(tok)){
                     EmitFnCall(tok, argRaw);
                 }else throw RichErr(curLn,"E002","unsupported call '"+tok+"' in i64 expression",tok,"assign "+tok+"(...) to a variable first");
             }else LoadI64Rax(tok);
@@ -3573,6 +3573,10 @@ class OmpivecCompiler {
                 string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
                 int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0);
                 B(0x49,0x89,0xC0,0x5A,0x59,0xE8); fastCopyCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
+            } else if (line.StartsWith("mem_zero(")) {
+                string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
+                int ep0=0,ep1=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0);
+                B(0x49,0x89,0xC0,0x31,0xC0,0x59,0xE8); fastFillCalls.Add(text.Count); U32(0); cachedRaxRva=-1;
             } else if (line.StartsWith("mem_fill(")) {
                 string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
                 int ep0=0,ep1=0,ep2=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[2],ref ep2,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0);
