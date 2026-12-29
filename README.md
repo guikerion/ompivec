@@ -164,3 +164,17 @@ ompivec.exe --json "{\"ok\":true,\"v\":2}" --get v
 
 ## License
 **MIT-0 License** (attribution optional / appreciated) — see [LICENSE](LICENSE). Built by **guikerion**.
+
+## What's New in v3.0.0
+- **Modular compiler architecture (`partial class`)**: added `ompivec_ai.cs`, `ompivec_sys.cs`, and `ompivec_elf.cs` with zero bloat for unused helpers.
+- **Universal AI training & tensor kernels (SSE2 x86-64)**: `vec_add_f32`, `vec_sub_f32`, `vec_mul_f32`, `vec_scale_f32`, `gemm_nt_f32`, `gemm_tn_f32`, `relu_bwd_f32`, `sgd_step_f32`, `ai_xavier_init_f32`, `mse_loss_f32`, `argmax_f32` (no lock-in to any model architecture; includes a pure `.omv` XOR MLP training test).
+- **Universal `.omt` tensors (`OMT1` + CRC32)**: `omt_save(path, ptr, bytes)` / `omt_load(path, ptr, max_bytes)`.
+- **Systems, memory & in-RAM compression**: O(1) freelist pools (`pool_create`, `pool_alloc`, `pool_free`), memory-mapped files (`file_map`, `file_unmap`), native `OMLZ` round-trip (`omlz_compress_mem`, `omlz_decompress_mem`), `read_line`, `cmdline_ptr`, `str_ptr`.
+- **Native JSON & HTTP/HTTPS POST**: `json_get_i64`, `json_get_str`, and `http_post_host(host, port, path, headers, body, tls)`.
+- **Upgraded Linux ELF64 backend (`--target linux` + `--freestanding`)**: recursive stack-local `fn`, `mem_r*`/`mem_w*`, inline `asm {}`, `syscall(num, a1..a6)`, `addr()`, `table_ptr()`, strings, `break`/`continue`, and optional freestanding entry into `kmain`.
+- **CLI & CI**: `--version` (`-v`), `tests/run_tests.cmd` with `assert()` checks integrated into GitHub Actions.
+- **Bugfixes**:
+  - Fixed AVX2 pattern scanner REX prefix (`0x4B` -> `0x49`) in `mem_scan_pattern` / `mem_scan_next`.
+  - Fixed multi-case `switch` closing-brace balance (`sw.ExtraClose++`) and removed redundant `default` `if 1 == 1` warning.
+  - Fixed `relu_bwd_f32` destination register (`0x0F` -> `0x07`, `xmm0` vs `xmm1`).
+  - Fixed `omlz_decompress_mem` bounds REX prefix (`0x49` -> `0x48`) and switched JSON string/number scanners to `PatchRel32`.

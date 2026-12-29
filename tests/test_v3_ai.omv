@@ -1,0 +1,44 @@
+i64 X = mem_alloc(256); i64 Y = mem_alloc(64);
+i64 W1 = mem_alloc(256); i64 W2 = mem_alloc(64);
+i64 dW1 = mem_alloc(256); i64 dW2 = mem_alloc(64);
+i64 H_pre = mem_alloc(256); i64 H = mem_alloc(256);
+i64 P = mem_alloc(64); i64 dP = mem_alloc(64);
+i64 dH = mem_alloc(256); i64 dH_pre = mem_alloc(256);
+mem_wf32(X + 0, 0.0);  mem_wf32(X + 4, 0.0);  mem_wf32(X + 8, 1.0);
+mem_wf32(X + 12, 0.0); mem_wf32(X + 16, 1.0); mem_wf32(X + 20, 1.0);
+mem_wf32(X + 24, 1.0); mem_wf32(X + 28, 0.0); mem_wf32(X + 32, 1.0);
+mem_wf32(X + 36, 1.0); mem_wf32(X + 40, 1.0); mem_wf32(X + 44, 1.0);
+mem_wf32(Y + 0, 0.0); mem_wf32(Y + 4, 1.0); mem_wf32(Y + 8, 1.0); mem_wf32(Y + 12, 0.0);
+ai_xavier_init_f32(W1, 24, 3);
+ai_xavier_init_f32(W2, 8, 8);
+f64 lr = 0.08; f64 loss0 = 0.0; f64 loss = 0.0;
+for step in 0..4000 {
+    gemm_f32(X, W1, H_pre, 4, 8, 3);
+    mem_copy(H, H_pre, 128);
+    nn_relu_f32(H, 32);
+    gemm_f32(H, W2, P, 4, 1, 8);
+    loss = mse_loss_f32(P, Y, dP, 4);
+    if step == 0 { loss0 = loss; }
+    gemm_tn_f32(H, dP, dW2, 8, 1, 4);
+    gemm_nt_f32(dP, W2, dH, 4, 8, 1);
+    relu_bwd_f32(H_pre, dH, dH_pre, 32);
+    gemm_tn_f32(X, dH_pre, dW1, 3, 8, 4);
+    sgd_step_f32(W2, dW2, lr, 8);
+    sgd_step_f32(W1, dW1, lr, 24);
+}
+emit "loss_start="; emit loss0;
+emit "loss_end=";   emit loss;
+emit "pred00="; emit mem_rf32(P + 0);
+emit "pred01="; emit mem_rf32(P + 4);
+emit "pred10="; emit mem_rf32(P + 8);
+emit "pred11="; emit mem_rf32(P + 12);
+vec_add_f32(Y, Y, dP, 4);
+i64 best = argmax_f32(P, 4);
+emit "argmax_P="; emit best;
+assert(mem_rf32(dP + 4) > 1.9, "vec_add failed");
+assert(loss < loss0, "loss must decrease");
+assert(loss < 0.05, "XOR must converge < 0.05");
+emit "AI TRAINING TESTS PASS\n";
+mem_free(X); mem_free(Y); mem_free(W1); mem_free(W2);
+mem_free(dW1); mem_free(dW2); mem_free(H_pre); mem_free(H);
+mem_free(P); mem_free(dP); mem_free(dH); mem_free(dH_pre);

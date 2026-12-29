@@ -1,0 +1,20 @@
+i64 buf = mem_alloc(256);
+mem_fill(buf, 0, 256);
+mem_w8(buf + 10, 0xDE); mem_w8(buf + 11, 0x11); mem_w8(buf + 12, 0xAD);
+mem_w8(buf + 96, 0xDE); mem_w8(buf + 97, 0x99); mem_w8(buf + 98, 0xAD);
+i64 h1 = mem_scan_pattern(buf, 200, "DE ?? AD");
+i64 h2 = mem_scan_next(buf, 200, h1 + 1, "DE ?? AD");
+assert(h1 == 10, "scan1 must be 10");
+assert(h2 == 96, "scan2 must be 96");
+mem_free(buf);
+i64 hit = 0;
+for v in 0..4 {
+    switch v {
+        case 1 { hit += 10; }
+        case 2 { hit += 20; }
+        case 3 { hit += 30; }
+        default { hit += 1; }
+    }
+}
+assert(hit == 61, "switch sum must be 61");
+emit "CORE TESTS PASS hit="; emit hit;

@@ -1,0 +1,17 @@
+fn fib(n) {
+    if n <= 1 { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+fn kmain() {
+    i64 x = fib(10);
+    i64 b = 0x601000;
+    mem_w32(b, x);
+    i64 r = mem_r32(b);
+    asm {
+        mov rax, 42
+        add rax, 1
+    }
+    return r;
+}
+i64 res = fib(10);
+emit res;

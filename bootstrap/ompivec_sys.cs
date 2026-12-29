@@ -1,0 +1,595 @@
+using System;
+using System.Collections.Generic;
+
+partial class OmpivecCompiler {
+    List<int> fileMapCalls = new List<int>(), poolCreateCalls = new List<int>();
+    List<int> poolAllocCalls = new List<int>(), poolFreeCalls = new List<int>();
+    List<int> omlzCmpCalls = new List<int>(), omlzDecCalls = new List<int>();
+    List<int> omtSaveCalls = new List<int>(), omtLoadCalls = new List<int>();
+    List<int> readLineCalls = new List<int>(), jsonI64Calls = new List<int>();
+    List<int> jsonStrCalls = new List<int>(), httpPostCalls = new List<int>();
+    int postVerbRva = 0;
+
+    void EmitSysArg(string s) {
+        string t = s.Trim();
+        if (t.Length >= 2 && t[0] == '"' && t[t.Length - 1] == '"') {
+            int dm; int sRva = AddString(UnescapeStr(t.Substring(1, t.Length - 2), false), out dm, true);
+            B(0x48, 0x8D, 0x05); Rip(sRva);
+        } else { int ep = 0; EmitI64Expr(t, ref ep, 0); }
+    }
+    void PushSysArgs(string[] ps) {
+        if ((ps.Length & 1) == 1) B(0x48, 0x83, 0xEC, 0x08);
+        for (int i = 0; i < ps.Length; i++) { EmitSysArg(ps[i]); B(0x50); }
+    }
+    void PopSysArgs(int n) { B(0x48, 0x83, 0xC4, (byte)(((n + 1) & ~1) * 8)); }
+
+    bool TryEmitSysStmt(string line, int ln) {
+        if (line.StartsWith("pool_free(")) {
+            string[] ps = SplitArgs(line.Substring(10, line.Length - 11));
+            if (ps.Length != 2) throw RichErr(ln, "E009", "pool_free expects (pool, ptr)", line, "");
+            PushSysArgs(ps); B(0xE8); poolFreeCalls.Add(text.Count); U32(0); PopSysArgs(2); cachedRaxRva = -1; return true;
+        }
+        if (line.StartsWith("file_unmap(")) {
+            int ep = 0; EmitI64Expr(line.Substring(11, line.Length - 12).Trim(), ref ep, 0);
+            B(0x48, 0x89, 0xC1); CallApi("UnmapViewOfFile"); cachedRaxRva = -1; return true;
+        }
+        if (line.StartsWith("omt_save(")) {
+            string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
+            if (ps.Length != 3) throw RichErr(ln, "E009", "omt_save expects (path, ptr, bytes)", line, "");
+            PushSysArgs(ps); B(0xE8); omtSaveCalls.Add(text.Count); U32(0); PopSysArgs(3);
+            B(0x48, 0x89, 0x05); Rip(API_RET_RVA); cachedRaxRva = -1; return true;
+        }
+        if (line.StartsWith("omt_load(")) {
+            string[] ps = SplitArgs(line.Substring(9, line.Length - 10));
+            if (ps.Length != 3) throw RichErr(ln, "E009", "omt_load expects (path, ptr, max_bytes)", line, "");
+            PushSysArgs(ps); B(0xE8); omtLoadCalls.Add(text.Count); U32(0); PopSysArgs(3);
+            B(0x48, 0x89, 0x05); Rip(API_RET_RVA); cachedRaxRva = -1; return true;
+        }
+        if (line.StartsWith("http_post_host(")) {
+            string[] ps = SplitArgs(line.Substring(15, line.Length - 16));
+            if (ps.Length != 6) throw RichErr(ln, "E009", "http_post_host expects (host, port, path, headers, body, tls)", line, "");
+            PushSysArgs(ps); B(0xE8); httpPostCalls.Add(text.Count); U32(0); PopSysArgs(6);
+            cachedRaxRva = -1; return true;
+        }
+        return false;
+    }
+
+    bool TryEmitSysI64Expr(VarInfo dst, string expr, int ln) {
+        if (IsWholeCall(expr, "str_ptr(")) {
+            string raw = expr.Substring(8, expr.Length - 9).Trim();
+            int dm; int sRva = AddString(UnescapeStr(raw.Trim('"'), false), out dm, true);
+            B(0x48, 0x8D, 0x05); Rip(sRva); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (expr == "cmdline_ptr()") {
+            CallApi("GetCommandLineA"); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "file_map(")) {
+            string[] ps = SplitArgs(expr.Substring(9, expr.Length - 10));
+            if (ps.Length != 1) throw RichErr(ln, "E009", "file_map expects (path)", expr, "");
+            PushSysArgs(ps); B(0xE8); fileMapCalls.Add(text.Count); U32(0); PopSysArgs(1);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "pool_create(")) {
+            string[] ps = SplitArgs(expr.Substring(12, expr.Length - 13));
+            if (ps.Length != 2) throw RichErr(ln, "E009", "pool_create expects (block_size, count)", expr, "");
+            PushSysArgs(ps); B(0xE8); poolCreateCalls.Add(text.Count); U32(0); PopSysArgs(2);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "pool_alloc(")) {
+            string[] ps = SplitArgs(expr.Substring(11, expr.Length - 12));
+            if (ps.Length != 1) throw RichErr(ln, "E009", "pool_alloc expects (pool)", expr, "");
+            PushSysArgs(ps); B(0xE8); poolAllocCalls.Add(text.Count); U32(0); PopSysArgs(1);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "omlz_compress_mem(")) {
+            string[] ps = SplitArgs(expr.Substring(18, expr.Length - 19));
+            if (ps.Length != 4) throw RichErr(ln, "E009", "omlz_compress_mem expects (src, len, dst, cap)", expr, "");
+            PushSysArgs(ps); B(0xE8); omlzCmpCalls.Add(text.Count); U32(0); PopSysArgs(4);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "omlz_decompress_mem(")) {
+            string[] ps = SplitArgs(expr.Substring(20, expr.Length - 21));
+            if (ps.Length != 4) throw RichErr(ln, "E009", "omlz_decompress_mem expects (src, comp_len, dst, cap)", expr, "");
+            PushSysArgs(ps); B(0xE8); omlzDecCalls.Add(text.Count); U32(0); PopSysArgs(4);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "omt_save(")) {
+            string[] ps = SplitArgs(expr.Substring(9, expr.Length - 10));
+            if (ps.Length != 3) throw RichErr(ln, "E009", "omt_save expects (path, ptr, bytes)", expr, "");
+            PushSysArgs(ps); B(0xE8); omtSaveCalls.Add(text.Count); U32(0); PopSysArgs(3);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "omt_load(")) {
+            string[] ps = SplitArgs(expr.Substring(9, expr.Length - 10));
+            if (ps.Length != 3) throw RichErr(ln, "E009", "omt_load expects (path, ptr, max_bytes)", expr, "");
+            PushSysArgs(ps); B(0xE8); omtLoadCalls.Add(text.Count); U32(0); PopSysArgs(3);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "read_line(")) {
+            string[] ps = SplitArgs(expr.Substring(10, expr.Length - 11));
+            if (ps.Length != 2) throw RichErr(ln, "E009", "read_line expects (buf, max_len)", expr, "");
+            PushSysArgs(ps); B(0xE8); readLineCalls.Add(text.Count); U32(0); PopSysArgs(2);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "json_get_i64(")) {
+            string[] ps = SplitArgs(expr.Substring(13, expr.Length - 14));
+            if (ps.Length != 2) throw RichErr(ln, "E009", "json_get_i64 expects (json, key)", expr, "");
+            PushSysArgs(ps); B(0xE8); jsonI64Calls.Add(text.Count); U32(0); PopSysArgs(2);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        if (IsWholeCall(expr, "json_get_str(")) {
+            string[] ps = SplitArgs(expr.Substring(13, expr.Length - 14));
+            if (ps.Length != 4) throw RichErr(ln, "E009", "json_get_str expects (json, key, out, cap)", expr, "");
+            PushSysArgs(ps); B(0xE8); jsonStrCalls.Add(text.Count); U32(0); PopSysArgs(4);
+            B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return true;
+        }
+        return false;
+    }
+
+    void EmitFileMapHelper() {
+        if (fileMapCalls.Count == 0) return;
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < fileMapCalls.Count; i++) PatchRel32(fileMapCalls[i], off);
+        AiPrologue();
+        B(0x4C, 0x8B, 0x64, 0x24, 0x40); // r12 = path
+        B(0x48, 0x83, 0xEC, 0x40);
+        B(0x4D, 0x85, 0xE4, 0x0F, 0x84); int f0 = text.Count; U32(0);
+        B(0x4C, 0x89, 0xE1, 0xBA); U32(0x80000000);
+        B(0x41, 0xB8, 1, 0, 0, 0, 0x45, 0x31, 0xC9);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 3, 0, 0, 0);
+        B(0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0, 0, 0);
+        B(0x48, 0xC7, 0x44, 0x24, 0x30, 0, 0, 0, 0);
+        CallApi("CreateFileA");
+        B(0x48, 0x83, 0xF8, 0xFF, 0x0F, 0x84); int f1 = text.Count; U32(0);
+        B(0x49, 0x89, 0xC4, 0x48, 0x89, 0xC1, 0x31, 0xD2, 0x41, 0xB8, 2, 0, 0, 0, 0x45, 0x31, 0xC9);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0, 0x48, 0xC7, 0x44, 0x24, 0x28, 0, 0, 0, 0);
+        CallApi("CreateFileMappingA");
+        B(0x48, 0x85, 0xC0, 0x0F, 0x84); int f2 = text.Count; U32(0);
+        B(0x49, 0x89, 0xC5, 0x48, 0x89, 0xC1, 0xBA, 4, 0, 0, 0, 0x45, 0x31, 0xC0, 0x45, 0x31, 0xC9);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0);
+        CallApi("MapViewOfFile");
+        B(0x49, 0x89, 0xC6, 0x4C, 0x89, 0xE9); CallApi("CloseHandle");
+        B(0x4C, 0x89, 0xE1); CallApi("CloseHandle");
+        B(0x4C, 0x89, 0xF0, 0xE9); int ok = text.Count; U32(0);
+        PatchRel32(f2, text.Count); B(0x4C, 0x89, 0xE1); CallApi("CloseHandle");
+        PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); B(0x31, 0xC0);
+        PatchRel32(ok, text.Count); B(0x48, 0x83, 0xC4, 0x40); AiEpilogue();
+    }
+
+    void EmitPoolHelpers() {
+        if (poolCreateCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < poolCreateCalls.Count; i++) PatchRel32(poolCreateCalls[i], off);
+            AiPrologue();
+            B(0x48, 0x8B, 0x44, 0x24, 0x48, 0x4C, 0x8B, 0x6C, 0x24, 0x40);
+            B(0x48, 0x83, 0xC0, 0x07, 0x48, 0x83, 0xE0, 0xF8, 0x48, 0x83, 0xF8, 0x08, 0x73, 0x05, 0xB8, 8, 0, 0, 0);
+            B(0x49, 0x89, 0xC4, 0x4D, 0x85, 0xED, 0x0F, 0x8E); int f0 = text.Count; U32(0);
+            B(0x48, 0x83, 0xEC, 0x20);
+            B(0x4C, 0x89, 0xE2, 0x49, 0x0F, 0xAF, 0xD5, 0x48, 0x83, 0xC2, 0x20);
+            B(0x31, 0xC9, 0x41, 0xB8); U32(0x3000); B(0x41, 0xB9, 4, 0, 0, 0);
+            CallApi("VirtualAlloc"); B(0x48, 0x83, 0xC4, 0x20);
+            B(0x48, 0x85, 0xC0, 0x0F, 0x84); int f1 = text.Count; U32(0);
+            B(0x48, 0x89, 0xC3, 0x48, 0x8D, 0x73, 0x20);
+            B(0x48, 0x89, 0x33, 0x4C, 0x89, 0x63, 0x08, 0x4C, 0x89, 0x6B, 0x10);
+            B(0x48, 0xC7, 0x43, 0x18, 0, 0, 0, 0);
+            B(0x4C, 0x89, 0xE9);
+            int L = text.Count;
+            B(0x48, 0xFF, 0xC9, 0x0F, 0x84); int last = text.Count; U32(0);
+            B(0x4A, 0x8D, 0x3C, 0x26, 0x48, 0x89, 0x3E, 0x48, 0x89, 0xFE); JmpRel32Back(L);
+            PatchRel32(last, text.Count); B(0x48, 0xC7, 0x06, 0, 0, 0, 0, 0x48, 0x89, 0xD8, 0xE9); int ok = text.Count; U32(0);
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); B(0x31, 0xC0);
+            PatchRel32(ok, text.Count); AiEpilogue();
+        }
+        if (poolAllocCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < poolAllocCalls.Count; i++) PatchRel32(poolAllocCalls[i], off);
+            AiPrologue();
+            B(0x48, 0x8B, 0x4C, 0x24, 0x40, 0x31, 0xC0, 0x48, 0x85, 0xC9, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x48, 0x8B, 0x01, 0x48, 0x85, 0xC0, 0x0F, 0x84); int f1 = text.Count; U32(0);
+            B(0x48, 0x8B, 0x10, 0x48, 0x89, 0x11, 0x48, 0xFF, 0x41, 0x18);
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); AiEpilogue();
+        }
+        if (poolFreeCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < poolFreeCalls.Count; i++) PatchRel32(poolFreeCalls[i], off);
+            AiPrologue();
+            B(0x48, 0x8B, 0x4C, 0x24, 0x48, 0x48, 0x8B, 0x54, 0x24, 0x40);
+            B(0x48, 0x85, 0xC9, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x48, 0x85, 0xD2, 0x0F, 0x84); int f1 = text.Count; U32(0);
+            B(0x48, 0x8B, 0x01, 0x48, 0x89, 0x02, 0x48, 0x89, 0x11, 0x48, 0xFF, 0x49, 0x18);
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); AiEpilogue();
+        }
+    }
+
+    void EmitOmlzHelpers() {
+        if (omlzDecCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < omlzDecCalls.Count; i++) PatchRel32(omlzDecCalls[i], off);
+            AiPrologue();
+            // src=0x58, compLen=0x50, dst=0x48, cap=0x40
+            B(0x48, 0x8B, 0x74, 0x24, 0x58, 0x48, 0x85, 0xF6, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x48, 0x8B, 0x4C, 0x24, 0x50, 0x48, 0x83, 0xF9, 8, 0x0F, 0x8C); int f1 = text.Count; U32(0);
+            B(0x48, 0x8B, 0x7C, 0x24, 0x48, 0x48, 0x85, 0xFF, 0x0F, 0x84); int f2 = text.Count; U32(0);
+            B(0x48, 0x8B, 0x44, 0x24, 0x40, 0x48, 0x85, 0xC0, 0x0F, 0x8C); int f3 = text.Count; U32(0);
+            B(0x81, 0x3E); U32(0x5A4C4D4Fu); B(0x0F, 0x85); int f4 = text.Count; U32(0);
+            B(0x44, 0x8B, 0x76, 0x04, 0x49, 0x39, 0xC6, 0x76, 0x03, 0x49, 0x89, 0xC6); // r14 = min(orig, cap)
+            B(0x48, 0x8D, 0x14, 0x0E, 0x49, 0x89, 0xD4); // r12 = src + compLen
+            B(0x4E, 0x8D, 0x2C, 0x37);                   // r13 = dst + r14
+            B(0x48, 0x83, 0xC6, 8);                      // rsi = src + 8
+            int L = text.Count;
+            B(0x4C, 0x39, 0xE6, 0x0F, 0x83); int d1 = text.Count; U32(0);
+            B(0x4C, 0x39, 0xEF, 0x0F, 0x83); int d2 = text.Count; U32(0);
+            B(0x0F, 0xB6, 0x06, 0x48, 0xFF, 0xC6, 0x85, 0xC0, 0x0F, 0x84); int sk0 = text.Count; U32(0);
+            B(0xA8, 0x80, 0x0F, 0x85); int isM = text.Count; U32(0);
+            B(0x89, 0xC1, 0x48, 0x8D, 0x04, 0x0E, 0x4C, 0x39, 0xE0, 0x0F, 0x87); int f5 = text.Count; U32(0);
+            B(0x48, 0x8D, 0x04, 0x0F, 0x4C, 0x39, 0xE8, 0x0F, 0x87); int f6 = text.Count; U32(0);
+            B(0xF3, 0xA4, 0xE9); int nx1 = text.Count; U32(0);
+            PatchRel32(isM, text.Count);
+            B(0x83, 0xE0, 0x7F, 0x0F, 0x84); int skM = text.Count; U32(0);
+            B(0x48, 0x8D, 0x56, 2, 0x4C, 0x39, 0xE2, 0x0F, 0x87); int f7 = text.Count; U32(0);
+            B(0x89, 0xC1, 0x0F, 0xB7, 0x16, 0x48, 0x83, 0xC6, 2, 0x85, 0xD2, 0x0F, 0x84); int f8 = text.Count; U32(0);
+            B(0x48, 0x89, 0xFB, 0x48, 0x29, 0xD3, 0x48, 0x3B, 0x5C, 0x24, 0x48, 0x0F, 0x82); int f9 = text.Count; U32(0);
+            B(0x48, 0x8D, 0x04, 0x0F, 0x4C, 0x39, 0xE8, 0x0F, 0x87); int fa = text.Count; U32(0);
+            int mL = text.Count; B(0x8A, 0x03, 0x88, 0x07, 0x48, 0xFF, 0xC3, 0x48, 0xFF, 0xC7, 0x48, 0xFF, 0xC9); JnzRel32Back(mL);
+            PatchRel32(sk0, text.Count); PatchRel32(nx1, text.Count); PatchRel32(skM, text.Count); JmpRel32Back(L);
+            PatchRel32(d1, text.Count); PatchRel32(d2, text.Count);
+            B(0x48, 0x89, 0xF8, 0x48, 0x2B, 0x44, 0x24, 0x48, 0xE9); int ok = text.Count; U32(0);
+            int fail = text.Count;
+            PatchRel32(f0, fail); PatchRel32(f1, fail); PatchRel32(f2, fail); PatchRel32(f3, fail); PatchRel32(f4, fail);
+            PatchRel32(f5, fail); PatchRel32(f6, fail); PatchRel32(f7, fail); PatchRel32(f8, fail); PatchRel32(f9, fail); PatchRel32(fa, fail);
+            B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
+            PatchRel32(ok, text.Count); AiEpilogue();
+        }
+        if (omlzCmpCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < omlzCmpCalls.Count; i++) PatchRel32(omlzCmpCalls[i], off);
+            AiPrologue();
+            // Load args BEFORE sub rsp, 0x20: src->r12, len->r13, dst->rdi, cap->r14
+            B(0x4C, 0x8B, 0x64, 0x24, 0x58, 0x4C, 0x8B, 0x6C, 0x24, 0x50);
+            B(0x48, 0x8B, 0x7C, 0x24, 0x48, 0x4C, 0x8B, 0x74, 0x24, 0x40);
+            B(0x4D, 0x85, 0xE4, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x48, 0x85, 0xFF, 0x0F, 0x84); int f1 = text.Count; U32(0);
+            B(0x4D, 0x85, 0xED, 0x0F, 0x88); int f2 = text.Count; U32(0);
+            B(0x49, 0x83, 0xFE, 8, 0x0F, 0x8C); int f3 = text.Count; U32(0);
+            B(0x48, 0x83, 0xEC, 0x28);
+            B(0x48, 0x89, 0x7C, 0x24, 0x20); // save original dst
+            B(0xC7, 0x07); U32(0x5A4C4D4Fu); B(0x44, 0x89, 0x6F, 0x04);
+            B(0x49, 0x01, 0xFE);             // r14 = dst + cap
+            B(0x48, 0x83, 0xC7, 8);          // rdi = dst + 8
+            B(0x31, 0xF6);                   // rsi = pos = 0
+            B(0x48, 0xC7, 0x44, 0x24, 0x10, 0, 0, 0, 0); // litTagPtr = 0
+            B(0x48, 0xC7, 0x44, 0x24, 0x18, 0, 0, 0, 0); // litCnt = 0
+            int top = text.Count;
+            B(0x4C, 0x39, 0xEE, 0x0F, 0x83); int done = text.Count; U32(0);
+            B(0x4C, 0x89, 0xE8, 0x48, 0x29, 0xF0, 0x48, 0x83, 0xF8, 127, 0x7E, 0x05, 0xB8, 127, 0, 0, 0);
+            B(0x48, 0x89, 0x04, 0x24);       // [rsp] = maxMl
+            B(0x49, 0x89, 0xF3, 0x49, 0x83, 0xFB, 64, 0x7E, 0x06, 0x41, 0xBB, 64, 0, 0, 0); // r11 = maxDist
+            B(0x45, 0x31, 0xC0, 0x45, 0x31, 0xC9, 0x41, 0xBA, 1, 0, 0, 0); // bestLen=0, bestDist=0, d=1
+            int dL = text.Count;
+            B(0x4D, 0x39, 0xDA, 0x0F, 0x87); int dEnd = text.Count; U32(0);
+            B(0x4D, 0x8D, 0x04, 0x34, 0x48, 0x89, 0xC3, 0x4C, 0x29, 0xD3, 0x31, 0xC9); // Wait: use rax!
+            // Re-emit cleanly: rax = r12 + rsi; rbx = rax - r10; rcx = 0
+            text.RemoveRange(text.Count - 12, 12);
+            B(0x49, 0x8D, 0x04, 0x34, 0x48, 0x89, 0xC3, 0x4C, 0x29, 0xD3, 0x31, 0xC9);
+            int mCmp = text.Count;
+            B(0x48, 0x3B, 0x0C, 0x24, 0x0F, 0x8D); int mEqEnd = text.Count; U32(0);
+            B(0x8A, 0x14, 0x08, 0x3A, 0x14, 0x0B, 0x0F, 0x85); int mNeEnd = text.Count; U32(0);
+            B(0x48, 0xFF, 0xC1); JmpRel32Back(mCmp);
+            PatchRel32(mEqEnd, text.Count); PatchRel32(mNeEnd, text.Count);
+            B(0x4C, 0x39, 0xC1, 0x7E, 0x06, 0x49, 0x89, 0xC8, 0x4D, 0x89, 0xD1); // if (rcx > r8) { r8=rcx; r9=r10; }
+            B(0x49, 0xFF, 0xC2); JmpRel32Back(dL);
+            PatchRel32(dEnd, text.Count);
+            B(0x49, 0x83, 0xF8, 4, 0x0F, 0x8C); int doLit = text.Count; U32(0);
+            B(0x48, 0x8D, 0x47, 3, 0x4C, 0x39, 0xF0, 0x0F, 0x87); int oob1 = text.Count; U32(0);
+            B(0x44, 0x89, 0xC0, 0x0C, 0x80, 0x88, 0x07);
+            B(0x44, 0x88, 0x4F, 0x01, 0x4C, 0x89, 0xCA, 0x48, 0xC1, 0xEA, 8, 0x88, 0x57, 0x02);
+            B(0x48, 0x83, 0xC7, 3, 0x4C, 0x01, 0xC6);
+            B(0x48, 0xC7, 0x44, 0x24, 0x10, 0, 0, 0, 0);
+            B(0x48, 0xC7, 0x44, 0x24, 0x18, 0, 0, 0, 0);
+            JmpRel32Back(top);
+            PatchRel32(doLit, text.Count);
+            B(0x48, 0x83, 0x7C, 0x24, 0x10, 0, 0x0F, 0x84); int newTag = text.Count; U32(0);
+            B(0x48, 0x83, 0x7C, 0x24, 0x18, 127, 0x0F, 0x8C); int haveTag = text.Count; U32(0);
+            PatchRel32(newTag, text.Count);
+            B(0x48, 0x8D, 0x47, 2, 0x4C, 0x39, 0xF0, 0x0F, 0x87); int oob2 = text.Count; U32(0);
+            B(0x48, 0x89, 0x7C, 0x24, 0x10, 0xC6, 0x07, 0, 0x48, 0xFF, 0xC7);
+            B(0x48, 0xC7, 0x44, 0x24, 0x18, 0, 0, 0, 0);
+            PatchRel32(haveTag, text.Count);
+            B(0x48, 0x8D, 0x47, 1, 0x4C, 0x39, 0xF0, 0x0F, 0x87); int oob3 = text.Count; U32(0);
+            B(0x41, 0x8A, 0x04, 0x34, 0x88, 0x07, 0x48, 0xFF, 0xC6, 0x48, 0xFF, 0xC7);
+            B(0x48, 0x8B, 0x44, 0x24, 0x18, 0x48, 0xFF, 0xC0, 0x48, 0x89, 0x44, 0x24, 0x18);
+            B(0x48, 0x8B, 0x5C, 0x24, 0x10, 0x88, 0x03);
+            JmpRel32Back(top);
+            PatchRel32(done, text.Count);
+            B(0x48, 0x89, 0xF8, 0x48, 0x2B, 0x44, 0x24, 0x20, 0xE9); int ok = text.Count; U32(0);
+            PatchRel32(oob1, text.Count); PatchRel32(oob2, text.Count); PatchRel32(oob3, text.Count); B(0x31, 0xC0);
+            PatchRel32(ok, text.Count); B(0x48, 0x83, 0xC4, 0x28); B(0xE9); int ep = text.Count; U32(0);
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); PatchRel32(f2, text.Count); PatchRel32(f3, text.Count);
+            B(0x31, 0xC0); PatchRel32(ep, text.Count); AiEpilogue();
+        }
+    }
+
+    void EmitOmtHelpers() {
+        if (omtSaveCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < omtSaveCalls.Count; i++) PatchRel32(omtSaveCalls[i], off);
+            AiPrologue();
+            B(0x4C, 0x8B, 0x64, 0x24, 0x50, 0x4C, 0x8B, 0x6C, 0x24, 0x48, 0x4C, 0x8B, 0x74, 0x24, 0x40);
+            B(0x48, 0x81, 0xEC, 0x80, 0, 0, 0);
+            B(0x4D, 0x85, 0xE4, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x4D, 0x85, 0xED, 0x0F, 0x84); int f1 = text.Count; U32(0);
+            B(0x4D, 0x85, 0xF6, 0x0F, 0x88); int f2 = text.Count; U32(0);
+            // Zero 64B header at [rsp+0x38..0x77]
+            B(0x48, 0x8D, 0x7C, 0x24, 0x38, 0x31, 0xC0, 0xB9, 16, 0, 0, 0, 0xF3, 0xAB);
+            B(0xB8); U32(0xFFFFFFFFu); B(0x4C, 0x89, 0xEE, 0x4D, 0x89, 0xF7);
+            int cL = text.Count; B(0x4D, 0x85, 0xFF, 0x0F, 0x84); int cDone = text.Count; U32(0);
+            B(0x0F, 0xB6, 0x16); EmitCrc32ByteLoop(); B(0x48, 0xFF, 0xC6, 0x49, 0xFF, 0xCF); JmpRel32Back(cL);
+            PatchRel32(cDone, text.Count); B(0xF7, 0xD0);
+            B(0xC7, 0x44, 0x24, 0x38); U32(0x31544D4Fu);
+            B(0xC7, 0x44, 0x24, 0x3C); U32(1);
+            B(0x44, 0x89, 0x74, 0x24, 0x40, 0x89, 0x44, 0x24, 0x44);
+            B(0x4C, 0x89, 0xE1, 0xBA); U32(0x40000000); B(0x45, 0x31, 0xC0, 0x45, 0x31, 0xC9);
+            B(0x48, 0xC7, 0x44, 0x24, 0x20, 2, 0, 0, 0, 0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0, 0, 0, 0x48, 0xC7, 0x44, 0x24, 0x30, 0, 0, 0, 0);
+            CallApi("CreateFileA"); B(0x48, 0x83, 0xF8, 0xFF, 0x0F, 0x84); int f3 = text.Count; U32(0);
+            B(0x49, 0x89, 0xC7);
+            B(0x48, 0x89, 0xC1, 0x48, 0x8D, 0x54, 0x24, 0x38, 0x41, 0xB8, 64, 0, 0, 0, 0x4C, 0x8D, 0x0D); Rip(WRITTEN_RVA);
+            B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); CallApi("WriteFile");
+            B(0x4C, 0x89, 0xF9, 0x4C, 0x89, 0xEA, 0x45, 0x89, 0xF0, 0x4C, 0x8D, 0x0D); Rip(WRITTEN_RVA);
+            B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); CallApi("WriteFile");
+            B(0x4C, 0x89, 0xF9); CallApi("CloseHandle");
+            B(0x4C, 0x89, 0xF0, 0xE9); int ok = text.Count; U32(0);
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); PatchRel32(f2, text.Count); PatchRel32(f3, text.Count);
+            B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
+            PatchRel32(ok, text.Count); B(0x48, 0x81, 0xC4, 0x80, 0, 0, 0); AiEpilogue();
+        }
+        if (omtLoadCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < omtLoadCalls.Count; i++) PatchRel32(omtLoadCalls[i], off);
+            AiPrologue();
+            B(0x4C, 0x8B, 0x64, 0x24, 0x50, 0x4C, 0x8B, 0x6C, 0x24, 0x48, 0x4C, 0x8B, 0x74, 0x24, 0x40);
+            B(0x48, 0x81, 0xEC, 0x80, 0, 0, 0);
+            B(0x4D, 0x85, 0xE4, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x4D, 0x85, 0xED, 0x0F, 0x84); int f1 = text.Count; U32(0);
+            B(0x4C, 0x89, 0xE1, 0xBA); U32(0x80000000); B(0x41, 0xB8, 1, 0, 0, 0, 0x45, 0x31, 0xC9);
+            B(0x48, 0xC7, 0x44, 0x24, 0x20, 3, 0, 0, 0, 0x48, 0xC7, 0x44, 0x24, 0x28, 0x80, 0, 0, 0, 0x48, 0xC7, 0x44, 0x24, 0x30, 0, 0, 0, 0);
+            CallApi("CreateFileA"); B(0x48, 0x83, 0xF8, 0xFF, 0x0F, 0x84); int f2 = text.Count; U32(0);
+            B(0x49, 0x89, 0xC7);
+            B(0x48, 0x89, 0xC1, 0x48, 0x8D, 0x54, 0x24, 0x38, 0x41, 0xB8, 64, 0, 0, 0, 0x4C, 0x8D, 0x0D); Rip(WRITTEN_RVA);
+            B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); CallApi("ReadFile");
+            B(0x83, 0x3D); RipImm(WRITTEN_RVA, 1); B(64); B(0x0F, 0x82); int f3 = text.Count; U32(0);
+            B(0x81, 0x7C, 0x24, 0x38); U32(0x31544D4Fu); B(0x0F, 0x85); int f4 = text.Count; U32(0);
+            B(0x8B, 0x44, 0x24, 0x40, 0x4C, 0x39, 0xF0, 0x0F, 0x87); int f5 = text.Count; U32(0);
+            B(0x48, 0x89, 0xC3); // rbx = storedBytes
+            B(0x4C, 0x89, 0xF9, 0x4C, 0x89, 0xEA, 0x41, 0x89, 0xD8, 0x4C, 0x8D, 0x0D); Rip(WRITTEN_RVA);
+            B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); CallApi("ReadFile");
+            B(0x4C, 0x89, 0xF9); CallApi("CloseHandle");
+            B(0x8B, 0x0D); Rip(WRITTEN_RVA); B(0x48, 0x39, 0xD9, 0x0F, 0x85); int f6 = text.Count; U32(0);
+            B(0xB8); U32(0xFFFFFFFFu); B(0x4C, 0x89, 0xEE, 0x48, 0x89, 0xDF);
+            int cL = text.Count; B(0x48, 0x85, 0xFF, 0x0F, 0x84); int cDone = text.Count; U32(0);
+            B(0x0F, 0xB6, 0x16); EmitCrc32ByteLoop(); B(0x48, 0xFF, 0xC6, 0x48, 0xFF, 0xCF); JmpRel32Back(cL);
+            PatchRel32(cDone, text.Count); B(0xF7, 0xD0, 0x3B, 0x44, 0x24, 0x44, 0x0F, 0x85); int f7 = text.Count; U32(0);
+            B(0x48, 0x89, 0xD8, 0xE9); int ok = text.Count; U32(0);
+            PatchRel32(f3, text.Count); PatchRel32(f4, text.Count); PatchRel32(f5, text.Count);
+            B(0x4C, 0x89, 0xF9); CallApi("CloseHandle");
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); PatchRel32(f2, text.Count);
+            PatchRel32(f6, text.Count); PatchRel32(f7, text.Count);
+            B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
+            PatchRel32(ok, text.Count); B(0x48, 0x81, 0xC4, 0x80, 0, 0, 0); AiEpilogue();
+        }
+    }
+
+    void EmitReadLineHelper() {
+        if (readLineCalls.Count == 0) return;
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < readLineCalls.Count; i++) PatchRel32(readLineCalls[i], off);
+        AiPrologue();
+        B(0x4C, 0x8B, 0x64, 0x24, 0x48, 0x4C, 0x8B, 0x6C, 0x24, 0x40);
+        B(0x48, 0x83, 0xEC, 0x30);
+        B(0x4D, 0x85, 0xE4, 0x0F, 0x84); int f0 = text.Count; U32(0);
+        B(0x49, 0x83, 0xFD, 1, 0x0F, 0x8E); int f1 = text.Count; U32(0);
+        B(0x49, 0xFF, 0xCD, 0x45, 0x31, 0xF6);
+        B(0x4C, 0x8B, 0x3D); Rip(HSTDIN_RVA);
+        int L = text.Count;
+        B(0x4C, 0x89, 0xF9, 0x48, 0x8D, 0x54, 0x24, 0x28, 0x41, 0xB8, 1, 0, 0, 0);
+        B(0x4C, 0x8D, 0x4C, 0x24, 0x20, 0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); // wait: overlap [rsp+0x20]!
+        // Fix: ReadFile 4th arg -> [rsp+0x2C], 5th arg -> [rsp+0x20]=0!
+        text.RemoveRange(text.Count - 14, 14);
+        B(0x4C, 0x8D, 0x4C, 0x24, 0x2C, 0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0);
+        CallApi("ReadFile");
+        B(0x85, 0xC0, 0x0F, 0x84); int eof1 = text.Count; U32(0);
+        B(0x83, 0x7C, 0x24, 0x2C, 0, 0x0F, 0x84); int eof2 = text.Count; U32(0);
+        B(0x0F, 0xB6, 0x44, 0x24, 0x28, 0x3C, 10, 0x0F, 0x84); int done1 = text.Count; U32(0);
+        B(0x3C, 13, 0x0F, 0x84); int skCR = text.Count; U32(0);
+        B(0x4D, 0x39, 0xEE, 0x0F, 0x83); int skSt = text.Count; U32(0);
+        B(0x43, 0x88, 0x04, 0x34, 0x49, 0xFF, 0xC6);
+        PatchRel32(skCR, text.Count); PatchRel32(skSt, text.Count); JmpRel32Back(L);
+        PatchRel32(eof1, text.Count); PatchRel32(eof2, text.Count);
+        B(0x4D, 0x85, 0xF6, 0x0F, 0x85); int done2 = text.Count; U32(0);
+        B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu); B(0xE9); int ret = text.Count; U32(0);
+        PatchRel32(done1, text.Count); PatchRel32(done2, text.Count);
+        B(0x43, 0xC6, 0x04, 0x34, 0, 0x4C, 0x89, 0xF0, 0xE9); int ok = text.Count; U32(0);
+        PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); B(0x31, 0xC0);
+        PatchRel32(ok, text.Count); PatchRel32(ret, text.Count); B(0x48, 0x83, 0xC4, 0x30); AiEpilogue();
+    }
+
+    void EmitSkipJsonWs() {
+        int ws = text.Count;
+        B(0x8A, 0x06);
+        B(0x3C, 32, 0x0F, 0x84); int h1 = text.Count; U32(0);
+        B(0x3C, 9,  0x0F, 0x84); int h2 = text.Count; U32(0);
+        B(0x3C, 10, 0x0F, 0x84); int h3 = text.Count; U32(0);
+        B(0x3C, 13, 0x0F, 0x85); int e  = text.Count; U32(0);
+        int adv = text.Count;
+        PatchRel32(h1, adv); PatchRel32(h2, adv); PatchRel32(h3, adv);
+        B(0x48, 0xFF, 0xC6); JmpRel32Back(ws);
+        PatchRel32(e, text.Count);
+    }
+
+    void EmitJsonFindKey(out List<int> missJumps) {
+        missJumps = new List<int>();
+        B(0x48, 0x85, 0xF6, 0x0F, 0x84); missJumps.Add(text.Count); U32(0);
+        B(0x48, 0x85, 0xFF, 0x0F, 0x84); missJumps.Add(text.Count); U32(0);
+        int scan = text.Count;
+        B(0x8A, 0x06, 0x84, 0xC0, 0x0F, 0x84); missJumps.Add(text.Count); U32(0);
+        B(0x3C, 0x22, 0x0F, 0x85); int nxt = text.Count; U32(0);
+        B(0x48, 0xFF, 0xC6, 0x48, 0x89, 0xF3, 0x48, 0x89, 0xFA);
+        int cmpL = text.Count;
+        B(0x8A, 0x02, 0x84, 0xC0, 0x0F, 0x84); int kEnd = text.Count; U32(0);
+        B(0x38, 0x03, 0x0F, 0x85); int km1 = text.Count; U32(0);
+        B(0x48, 0xFF, 0xC2, 0x48, 0xFF, 0xC3); JmpRel32Back(cmpL);
+        PatchRel32(kEnd, text.Count);
+        B(0x80, 0x3B, 0x22, 0x0F, 0x85); int km2 = text.Count; U32(0);
+        B(0x48, 0x8D, 0x73, 1);
+        EmitSkipJsonWs();
+        B(0x80, 0x3E, 0x3A, 0x0F, 0x85); int km3 = text.Count; U32(0);
+        B(0x48, 0xFF, 0xC6);
+        EmitSkipJsonWs();
+        B(0xE9); int found = text.Count; U32(0);
+        PatchRel32(km1, text.Count); PatchRel32(km2, text.Count); PatchRel32(km3, text.Count);
+        PatchRel32(nxt, text.Count); B(0x48, 0xFF, 0xC6); JmpRel32Back(scan);
+        PatchRel32(found, text.Count);
+    }
+
+    void EmitJsonHelpers() {
+        if (jsonI64Calls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < jsonI64Calls.Count; i++) PatchRel32(jsonI64Calls[i], off);
+            AiPrologue();
+            B(0x48, 0x8B, 0x74, 0x24, 0x48, 0x48, 0x8B, 0x7C, 0x24, 0x40);
+            List<int> misses; EmitJsonFindKey(out misses);
+            B(0x45, 0x31, 0xE4, 0x31, 0xC0);
+            B(0x80, 0x3E, 0x2D, 0x0F, 0x85); int notNeg = text.Count; U32(0);
+            B(0x41, 0xB4, 1, 0x48, 0xFF, 0xC6);
+            PatchRel32(notNeg, text.Count);
+            int dL = text.Count;
+            B(0x0F, 0xB6, 0x0E, 0x80, 0xE9, 0x30, 0x80, 0xF9, 9, 0x0F, 0x87); int dEnd = text.Count; U32(0);
+            B(0x48, 0x6B, 0xC0, 10, 0x0F, 0xB6, 0xC9, 0x48, 0x01, 0xC8, 0x48, 0xFF, 0xC6); JmpRel32Back(dL);
+            PatchRel32(dEnd, text.Count);
+            B(0x45, 0x84, 0xE4, 0x0F, 0x84); int posOk = text.Count; U32(0);
+            B(0x48, 0xF7, 0xD8);
+            PatchRel32(posOk, text.Count);
+            B(0xE9); int ok = text.Count; U32(0);
+            for (int m = 0; m < misses.Count; m++) PatchRel32(misses[m], text.Count);
+            B(0x31, 0xC0);
+            PatchRel32(ok, text.Count); AiEpilogue();
+        }
+        if (jsonStrCalls.Count > 0) {
+            AlignText(16); int off = text.Count;
+            for (int i = 0; i < jsonStrCalls.Count; i++) PatchRel32(jsonStrCalls[i], off);
+            AiPrologue();
+            B(0x48, 0x8B, 0x74, 0x24, 0x58, 0x48, 0x8B, 0x7C, 0x24, 0x50);
+            B(0x4C, 0x8B, 0x64, 0x24, 0x48, 0x4C, 0x8B, 0x6C, 0x24, 0x40);
+            B(0x4D, 0x85, 0xE4, 0x0F, 0x84); int f0 = text.Count; U32(0);
+            B(0x4D, 0x85, 0xED, 0x0F, 0x8E); int f1 = text.Count; U32(0);
+            List<int> misses; EmitJsonFindKey(out misses);
+            B(0x80, 0x3E, 0x22, 0x0F, 0x85); int notStr = text.Count; U32(0);
+            B(0x48, 0xFF, 0xC6, 0x49, 0xFF, 0xCD, 0x45, 0x31, 0xF6);
+            int cL = text.Count;
+            B(0x8A, 0x06, 0x84, 0xC0, 0x0F, 0x84); int sEnd1 = text.Count; U32(0);
+            B(0x3C, 0x22, 0x0F, 0x84); int sEnd2 = text.Count; U32(0);
+            B(0x48, 0xFF, 0xC6, 0x3C, 0x5C, 0x0F, 0x85); int storeCh = text.Count; U32(0);
+            B(0x8A, 0x06, 0x84, 0xC0, 0x0F, 0x84); int sEnd3 = text.Count; U32(0);
+            B(0x48, 0xFF, 0xC6);
+            B(0x3C, (byte)'n', 0x0F, 0x85); int chkR = text.Count; U32(0);
+            B(0xB0, 10, 0xE9); int esc1 = text.Count; U32(0);
+            PatchRel32(chkR, text.Count);
+            B(0x3C, (byte)'r', 0x0F, 0x85); int chkT = text.Count; U32(0);
+            B(0xB0, 13, 0xE9); int esc2 = text.Count; U32(0);
+            PatchRel32(chkT, text.Count);
+            B(0x3C, (byte)'t', 0x0F, 0x85); int esc3 = text.Count; U32(0);
+            B(0xB0, 9);
+            int stHere = text.Count;
+            PatchRel32(storeCh, stHere); PatchRel32(esc1, stHere); PatchRel32(esc2, stHere); PatchRel32(esc3, stHere);
+            B(0x4D, 0x39, 0xEE, 0x0F, 0x83); int noWr = text.Count; U32(0);
+            B(0x43, 0x88, 0x04, 0x34, 0x49, 0xFF, 0xC6);
+            PatchRel32(noWr, text.Count); JmpRel32Back(cL);
+            PatchRel32(sEnd1, text.Count); PatchRel32(sEnd2, text.Count); PatchRel32(sEnd3, text.Count);
+            B(0x43, 0xC6, 0x04, 0x34, 0, 0x4C, 0x89, 0xF0, 0xE9); int ok = text.Count; U32(0);
+            PatchRel32(f0, text.Count); PatchRel32(f1, text.Count); PatchRel32(notStr, text.Count);
+            for (int m = 0; m < misses.Count; m++) PatchRel32(misses[m], text.Count);
+            B(0x48, 0xC7, 0xC0); U32(0xFFFFFFFFu);
+            PatchRel32(ok, text.Count); AiEpilogue();
+        }
+    }
+    void EmitHttpPostHelper() {
+        if (httpPostCalls.Count == 0) return;
+        int dm; postVerbRva = AddString("POST", out dm, true);
+        AlignText(16); int off = text.Count;
+        for (int i = 0; i < httpPostCalls.Count; i++) PatchRel32(httpPostCalls[i], off);
+        AiPrologue();
+        // host=0x68, port=0x60, path=0x58, headers=0x50, body=0x48, tls=0x40
+        B(0x4C, 0x8B, 0x64, 0x24, 0x68); // r12 = host
+        B(0x4C, 0x8B, 0x6C, 0x24, 0x60); // r13 = port
+        B(0x4C, 0x8B, 0x74, 0x24, 0x58); // r14 = path
+        B(0x4C, 0x8B, 0x7C, 0x24, 0x50); // r15 = headers
+        B(0x48, 0x8B, 0x5C, 0x24, 0x48); // rbx = body
+        B(0x48, 0x8B, 0x74, 0x24, 0x40); // rsi = tls
+        B(0x48, 0x83, 0xEC, 0x60);
+        B(0x48, 0x8D, 0x0D); Rip(QPC_T0_RVA); CallApi("QueryPerformanceCounter");
+        B(0x48, 0xC7, 0x05); RipImm(HTTP_BYTES_RVA, 4); U32(0);
+        B(0x48, 0xC7, 0x05); RipImm(HTTP_STATUS_RVA, 4); U32(0);
+        B(0x48, 0x8D, 0x0D); Rip(defUaRva); B(0x31, 0xD2, 0x45, 0x31, 0xC0, 0x45, 0x31, 0xC9);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); CallApi("InternetOpenA");
+        B(0x48, 0x89, 0x05); Rip(HTTP_HINET_RVA); B(0x48, 0x85, 0xC0, 0x0F, 0x84); int e0 = text.Count; U32(0);
+        B(0x48, 0x89, 0xC1, 0x4C, 0x89, 0xE2, 0x45, 0x89, 0xE8, 0x45, 0x31, 0xC9);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0);
+        B(0x48, 0xC7, 0x44, 0x24, 0x28, 3, 0, 0, 0);
+        B(0x48, 0xC7, 0x44, 0x24, 0x30, 0, 0, 0, 0);
+        B(0x48, 0xC7, 0x44, 0x24, 0x38, 0, 0, 0, 0);
+        CallApi("InternetConnectA"); B(0x48, 0x89, 0x44, 0x24, 0x48);
+        B(0x48, 0x85, 0xC0, 0x0F, 0x84); int e1 = text.Count; U32(0);
+        B(0x48, 0x89, 0xC1); B(0x48, 0x8D, 0x15); Rip(postVerbRva); B(0x4D, 0x89, 0xF0, 0x45, 0x31, 0xC9);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0);
+        B(0x48, 0xC7, 0x44, 0x24, 0x28, 0, 0, 0, 0);
+        B(0x48, 0x85, 0xF6, 0x74, 0x07, 0xB8); U32(0x80800000u); B(0xEB, 0x05, 0xB8); U32(0x80000000u);
+        B(0x48, 0x89, 0x44, 0x24, 0x30);
+        B(0x48, 0xC7, 0x44, 0x24, 0x38, 0, 0, 0, 0);
+        CallApi("HttpOpenRequestA"); B(0x48, 0x89, 0x05); Rip(HTTP_HURL_RVA);
+        B(0x48, 0x85, 0xC0, 0x0F, 0x84); int e2 = text.Count; U32(0);
+        // bodyLen into edi
+        B(0x31, 0xFF, 0x48, 0x85, 0xDB, 0x74, 0x0A);
+        int blL = text.Count; B(0x80, 0x3C, 0x3B, 0, 0x74, 0x04, 0xFF, 0xC7); B(0xEB, (byte)(blL - (text.Count + 2)));
+        B(0x48, 0x89, 0xC1, 0x4C, 0x89, 0xFA, 0x4D, 0x85, 0xFF, 0x74, 0x08, 0x41, 0xB8); U32(0xFFFFFFFFu); B(0xEB, 0x03);
+        B(0x45, 0x31, 0xC0);
+        B(0x49, 0x89, 0xD9, 0x48, 0x89, 0x7C, 0x24, 0x20);
+        CallApi("HttpSendRequestA");
+        B(0x85, 0xC0, 0x0F, 0x84); int e3 = text.Count; U32(0);
+        B(0xC7, 0x05); RipImm(TMP_LEN_RVA, 4); U32(4);
+        B(0x48, 0x8B, 0x0D); Rip(HTTP_HURL_RVA); B(0xBA); U32(0x20000013);
+        B(0x4C, 0x8D, 0x05); Rip(HTTP_STATUS_RVA); B(0x4C, 0x8D, 0x0D); Rip(TMP_LEN_RVA);
+        B(0x48, 0xC7, 0x44, 0x24, 0x20, 0, 0, 0, 0); CallApi("HttpQueryInfoA");
+        B(0x45, 0x31, 0xE4);
+        int rdL = text.Count;
+        B(0xB8); U32(65535); B(0x44, 0x29, 0xE0, 0x0F, 0x8E); int r1 = text.Count; U32(0);
+        B(0x48, 0x8B, 0x0D); Rip(HTTP_HURL_RVA); B(0x48, 0x8D, 0x15); Rip(HTTP_BUF_RVA); B(0x4C, 0x01, 0xE2);
+        B(0x41, 0x89, 0xC0); B(0x4C, 0x8D, 0x0D); Rip(WRITTEN_RVA); CallApi("InternetReadFile");
+        B(0x85, 0xC0, 0x0F, 0x84); int r2 = text.Count; U32(0);
+        B(0x8B, 0x05); Rip(WRITTEN_RVA); B(0x85, 0xC0, 0x0F, 0x84); int r3 = text.Count; U32(0);
+        B(0x41, 0x01, 0xC4); JmpRel32Back(rdL);
+        PatchRel32(r1, text.Count); PatchRel32(r2, text.Count); PatchRel32(r3, text.Count);
+        B(0x48, 0x8D, 0x0D); Rip(HTTP_BUF_RVA); B(0x4C, 0x01, 0xE1, 0xC6, 0x01, 0);
+        B(0x4C, 0x89, 0x25); Rip(HTTP_BYTES_RVA); B(0x48, 0xFF, 0x05); Rip(HTTP_COUNT_RVA);
+        PatchRel32(e3, text.Count);
+        B(0x48, 0x8B, 0x0D); Rip(HTTP_HURL_RVA); CallApi("InternetCloseHandle");
+        PatchRel32(e2, text.Count);
+        B(0x48, 0x8B, 0x4C, 0x24, 0x48); CallApi("InternetCloseHandle");
+        PatchRel32(e1, text.Count);
+        B(0x48, 0x8B, 0x0D); Rip(HTTP_HINET_RVA); CallApi("InternetCloseHandle");
+        PatchRel32(e0, text.Count);
+        B(0x48, 0x8D, 0x0D); Rip(TMP_LEN_RVA); CallApi("QueryPerformanceCounter");
+        B(0x48, 0x8B, 0x05); Rip(TMP_LEN_RVA); B(0x48, 0x2B, 0x05); Rip(QPC_T0_RVA);
+        B(0x48, 0xC7, 0xC1); U32(1000000); B(0x48, 0xF7, 0xE1, 0x48, 0xF7, 0x35); Rip(QPC_FREQ_RVA);
+        B(0x48, 0x89, 0x05); Rip(HTTP_US_RVA);
+        B(0x48, 0x83, 0xC4, 0x60); AiEpilogue();
+    }
+
+    void EmitSysV3Helpers() {
+        EmitFileMapHelper();
+        EmitPoolHelpers();
+        EmitOmlzHelpers();
+        EmitOmtHelpers();
+        EmitReadLineHelper();
+        EmitJsonHelpers();
+        EmitHttpPostHelper();
+    }
+}

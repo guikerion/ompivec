@@ -373,7 +373,7 @@ static class OmvV3 {
             if (l.StartsWith("case ") && l.EndsWith("{") && st.Count > 0 && st.Peek().Kind == "switch") {
                 ScopeFrame sw = st.Peek();
                 string cv = l.Substring(5, l.Length - 6).Trim();
-                if (!sw.SwitchFirst) { outL.Add("else {"); outN.Add(ln); }
+                if (!sw.SwitchFirst) { outL.Add("else {"); outN.Add(ln); sw.ExtraClose++; }
                 sw.SwitchFirst = false;
                 outL.Add("if " + sw.SwitchVar + " == " + cv + " {"); outN.Add(ln);
                 ScopeFrame cf = new ScopeFrame(); cf.Kind = "case"; st.Push(cf); continue;
@@ -381,7 +381,7 @@ static class OmvV3 {
             if ((l == "default {" || l == "default{") && st.Count > 0 && st.Peek().Kind == "switch") {
                 ScopeFrame sw = st.Peek();
                 if (!sw.SwitchFirst) { outL.Add("else {"); outN.Add(ln); }
-                else { outL.Add("if 1 == 1 {"); outN.Add(ln); }
+                if (sw.SwitchFirst) { outL.Add("if 1 == 1 {"); outN.Add(ln); }
                 sw.SwitchFirst = false;
                 ScopeFrame cf = new ScopeFrame(); cf.Kind = "case"; st.Push(cf); continue;
             }

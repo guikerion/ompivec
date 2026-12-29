@@ -1,0 +1,38 @@
+i64 p = pool_create(64, 4);
+assert(p != 0, "pool_create");
+i64 b1 = pool_alloc(p);
+i64 b2 = pool_alloc(p);
+assert(b1 != 0 && b2 != 0 && b1 != b2, "pool_alloc distinct");
+pool_free(p, b1);
+i64 b3 = pool_alloc(p);
+assert(b3 == b1, "pool_free reuse");
+mem_free(p);
+
+i64 src = mem_alloc(256);
+i64 cmp = mem_alloc(512);
+i64 dec = mem_alloc(256);
+mem_fill(src, 0x41, 128);
+mem_fill(src + 128, 0x42, 64);
+i64 clen = omlz_compress_mem(src, 192, cmp, 512);
+assert(clen > 8 && clen < 100, "omlz compress ratio");
+i64 dlen = omlz_decompress_mem(cmp, clen, dec, 256);
+assert(dlen == 192 && mem_r8(dec) == 0x41 && mem_r8(dec + 128) == 0x42 && mem_r8(dec + 191) == 0x42, "omlz round-trip");
+
+mem_w32(src, 0x12345678);
+i64 sw = omt_save("_t_v3.omt", src, 64);
+assert(sw == 64, "omt_save");
+mem_zero(dec, 64);
+i64 lr = omt_load("_t_v3.omt", dec, 64);
+assert(lr == 64 && mem_r32(dec) == 0x12345678, "omt_load CRC32");
+
+i64 j = str_ptr("{\"ok\":1,\"n\":-42,\"msg\":\"hi!\\n\"}");
+i64 jout = mem_alloc(128);
+i64 jn = json_get_i64(j, "n");
+i64 jsl = json_get_str(j, "msg", jout, 128);
+assert(jn == -42, "json_get_i64");
+assert(jsl == 4 && mem_r8(jout) == 104 && mem_r8(jout + 2) == 33, "json_get_str");
+
+i64 clp = cmdline_ptr();
+assert(clp != 0, "cmdline_ptr");
+mem_free(src); mem_free(cmp); mem_free(dec); mem_free(jout);
+emit "SYS TESTS PASS omlz="; emit clen;

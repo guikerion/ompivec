@@ -232,7 +232,7 @@ class AddonEngine {
         if (st < s.Length) r.Add(s.Substring(st).Trim()); return r.ToArray();
     }
 }
-class OmpivecCompiler {
+partial class OmpivecCompiler {
     const int TEXT_RVA       = 0x1000,   TEXT_SIZE      = 0x20000;
     const int RDATA_RVA      = 0x21000,  RDATA_SIZE     = 0x10000;
     const int DATA_RVA       = 0x31000,  DATA_SIZE      = 0x8000;
@@ -451,7 +451,7 @@ class OmpivecCompiler {
         List<DllImportSpec> dlls = new List<DllImportSpec>();
         DllImportSpec k32 = new DllImportSpec("kernel32.dll",
             "GetStdHandle","WriteFile","ReadFile","CreateFileA","DeleteFileA","ExitProcess","GetTickCount64","QueryPerformanceCounter","QueryPerformanceFrequency",
-            "CreateThread","WaitForMultipleObjects","CloseHandle","Sleep","GetFileAttributesExA","CreateFileMappingA","MapViewOfFile","VirtualAlloc","VirtualFree","FlushInstructionCache","GetCurrentProcess","GetEnvironmentVariableA");
+            "CreateThread","WaitForMultipleObjects","CloseHandle","Sleep","GetFileAttributesExA","CreateFileMappingA","MapViewOfFile","UnmapViewOfFile","VirtualAlloc","VirtualFree","FlushInstructionCache","GetCurrentProcess","GetEnvironmentVariableA","GetCommandLineA");
         if (needMemProt) k32.Funcs.Add("VirtualProtect");
         dlls.Add(k32);
         if (needNet) dlls.Add(new DllImportSpec("ws2_32.dll",
@@ -467,7 +467,7 @@ class OmpivecCompiler {
                 "glGenTextures","glBindTexture","glTexImage2D","glTexParameteri","glTexCoordPointer","glEnable","glDisable","glBlendFunc"));
         }
         if (needAudio) dlls.Add(new DllImportSpec("winmm.dll", "waveOutOpen","waveOutPrepareHeader","waveOutWrite","waveOutUnprepareHeader","waveOutClose","mciSendStringA"));
-        if (needHttp) dlls.Add(new DllImportSpec("wininet.dll", "InternetOpenA","InternetOpenUrlA","InternetReadFile","InternetCloseHandle","HttpQueryInfoA"));
+        if (needHttp) dlls.Add(new DllImportSpec("wininet.dll", "InternetOpenA","InternetOpenUrlA","InternetConnectA","HttpOpenRequestA","HttpSendRequestA","InternetReadFile","InternetCloseHandle","HttpQueryInfoA"));
 
         for (int ai = 0; ai < customDlls.Count; ai++) {
             DllImportSpec cd = customDlls[ai]; DllImportSpec target = null;
@@ -538,7 +538,7 @@ class OmpivecCompiler {
         if ((rdataPos & 3) != 0) rdataPos = (rdataPos + 3) & ~3;
         const14000Rva = AddConstF64(14000.0); const2PiSrRva = AddConstF64(2.0 * Math.PI / 44100.0);
         int dTmp; diskTmpRva = AddString("_omv_disk.tmp", out dTmp, true);
-        defUaRva = AddString("ompivec/2.2.1", out dTmp, true);
+        defUaRva = AddString("ompivec/3.0.0", out dTmp, true);
         mciStopRva = AddString("stop omvmp3", out dTmp, true);
         mciPauseRva = AddString("pause omvmp3", out dTmp, true);
         if ((rdataPos & 3) != 0) rdataPos = (rdataPos + 3) & ~3;
@@ -1593,7 +1593,7 @@ class OmpivecCompiler {
                 if (!constTableRvas.ContainsKey(tn)) throw RichErr(ln, "E001", "unknown const_table '" + tn + "'", tn, "define const_table " + tn + " = [...]");
                 B(0x48, 0x8D, 0x05); Rip(constTableRvas[tn]); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva; return;
             }
-            if (IsWholeCall(expr, "mem_r8("))  { int ep=0; EmitI64Expr(expr.Substring(7,expr.Length-8).Trim(),ref ep,0); B(0x48,0x0F,0xB6,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
+            if (TryEmitAiI64Expr(dst, expr, ln)) return; if (TryEmitSysI64Expr(dst, expr, ln)) return; if (IsWholeCall(expr, "mem_r8("))  { int ep=0; EmitI64Expr(expr.Substring(7,expr.Length-8).Trim(),ref ep,0); B(0x48,0x0F,0xB6,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
             if (IsWholeCall(expr, "mem_r32(")) { int ep=0; EmitI64Expr(expr.Substring(8,expr.Length-9).Trim(),ref ep,0); B(0x8B,0x00,0x48,0x89,0x05); Rip(dst.Rva); cachedRaxRva=dst.Rva; return; }
             if (IsWholeCall(expr, "ptr_chain(")) {
                 string[] ps = SplitArgs(expr.Substring(10, expr.Length - 11));
@@ -1821,7 +1821,7 @@ class OmpivecCompiler {
             }
             if (vars.ContainsKey(expr) && vars[expr].BaseType == "f64") { warnings.Add(srcFile + ":" + ln + ": warning[W005]: narrowing conversion f64 -> i64 truncates fractional part"); MovsdLoad(0, vars[expr].Rva); B(0xF2, 0x48, 0x0F, 0x2C, 0xC0); } else LoadI64Rax(expr); B(0x48, 0x89, 0x05); Rip(dst.Rva); cachedRaxRva = dst.Rva;
         } else if (dst.BaseType == "f64") {
-            if (IsWholeCall(expr, "nn_dot_f32(")) {
+            if (TryEmitAiF64Expr(dst, expr, ln)) return; if (IsWholeCall(expr, "nn_dot_f32(")) {
                 string[] ps = SplitArgs(expr.Substring(11, expr.Length - 12));
                 int ep0=0,ep1=0; EmitI64Expr(ps[0],ref ep0,0); B(0x50); EmitI64Expr(ps[1],ref ep1,0); B(0x49,0x89,0xC1,0x41,0x58);
                 B(0x4D, 0x85, 0xC0, 0x0F, 0x84); int spN0 = text.Count; U32(0);
@@ -2589,7 +2589,7 @@ class OmpivecCompiler {
         B(0x41, 0x0F, 0xB6, 0x41, 8, 0xC5, 0xF9, 0x6E, 0xC0, 0xC4, 0xE2, 0x7D, 0x78, 0xC0);
         AlignText(16); int avxL = text.Count;
         B(0x4C, 0x89, 0xE8, 0x48, 0x29, 0xD8, 0x48, 0x83, 0xF8, 32, 0x0F, 0x82); int scStart2 = text.Count; U32(0);
-        B(0x4B, 0x8D, 0x04, 0x1C, 0x48, 0x03, 0x44, 0x24, 8);
+        B(0x49, 0x8D, 0x04, 0x1C, 0x48, 0x03, 0x44, 0x24, 8);
         B(0xC5, 0xFE, 0x6F, 0x08, 0xC5, 0xF5, 0x74, 0xC8, 0xC5, 0xFD, 0xD7, 0xF9);
         B(0x85, 0xFF, 0x0F, 0x85); int hMask = text.Count; U32(0);
         B(0x48, 0x83, 0xC3, 32); JmpRel32Back(avxL);
@@ -2884,7 +2884,7 @@ class OmpivecCompiler {
             return emitSingleCond(cd);
         };
 
-        sysWrite("ompivec 2.2.1 linux elf64 (native x86-64, no-libc) - " + fileName + "\n");
+        sysWrite("ompivec 3.0.0 linux elf64 (native x86-64, no-libc) - " + fileName + "\n");
         foreach (KeyValuePair<string, ModelDef> kv in models) sysWrite("model " + kv.Key + " (" + kv.Value.TotalParams + " params)\n");
         Stack<int[]> blks = new Stack<int[]>();
         for (int ei = 0; ei < oL.Count; ei++) {
@@ -3455,7 +3455,7 @@ class OmpivecCompiler {
                 MovsdLoad(0, AddConstF64(32000000.0)); B(0xF2, 0x48, 0x0F, 0x2A, 0xC8, 0xF2, 0x0F, 0x5E, 0xC1);
                 MovsdStore(0, LAST_DISK_MBPS_RVA);
                 PatchRel32(skDb, text.Count); PatchRel32(skDb2, text.Count);
-            } else if (line.StartsWith("rmsnorm_f32(")) {
+            } else if (TryEmitAiStmt(line, ln)) { } else if (TryEmitSysStmt(line, ln)) { } else if (line.StartsWith("rmsnorm_f32(")) {
                 string[] ps = SplitArgs(line.Substring(12, line.Length - 13));
                 if (ps.Length != 4) throw RichErr(ln, "E009", "rmsnorm_f32 expects (x, w, out, n)", line, "");
                 for (int pi = 0; pi < 4; pi++) { int ep = 0; EmitI64Expr(ps[pi], ref ep, 0); B(0x50); }
@@ -3996,7 +3996,7 @@ class OmpivecCompiler {
                     int eq = line.IndexOf('=');
                     if (eq > 0) {
                         string vn = line.Substring(0, eq).Trim();
-                        if (!vars.ContainsKey(vn)) { bool okId=vn.Length>0&&(char.IsLetter(vn[0])||vn[0]==95); for(int vi=1;vi<vn.Length;vi++)if(!char.IsLetterOrDigit(vn[vi])&&vn[vi]!=95)okId=false; if(!okId) throw RichErr(ln,"E002","invalid assignment target "+vn,vn,"use a valid variable name like x = 10;"); string rh=line.Substring(eq+1).Trim(); bool isF=(!rh.Contains(((char)34).ToString())&&rh.Contains("."))||rh.StartsWith("sin(")||rh.StartsWith("cos(")||rh.StartsWith("sqrt(")||rh.StartsWith("invsqrt(")||rh.StartsWith("abs(")||rh.StartsWith("min(")||rh.StartsWith("max(")||rh.StartsWith("clamp(")||rh.StartsWith("lerp(")||rh.StartsWith("dot(")||rh.StartsWith("len(")||rh.StartsWith("nn_relu(")||rh.StartsWith("nn_sigmoid(")||rh.StartsWith("nn_tanh(")||rh.StartsWith("nn_dot_f32(")||rh.StartsWith("simd_sum_f32(")||rh.Contains("mem_rf32(")||rh.Contains("mem_rf64("); if(!isF){int ti=0;while(ti<rh.Length){if(char.IsLetter(rh[ti])||rh[ti]==95){int ts=ti;while(ti<rh.Length&&(char.IsLetterOrDigit(rh[ti])||rh[ti]==95))ti++;string tk=rh.Substring(ts,ti-ts);if(vars.ContainsKey(tk)&&vars[tk].BaseType=="f64"){isF=true;break;}}else ti++;}} AllocVar(vn,isF?"f64":"i64",false); optCount++; }
+                        if (!vars.ContainsKey(vn)) { bool okId=vn.Length>0&&(char.IsLetter(vn[0])||vn[0]==95); for(int vi=1;vi<vn.Length;vi++)if(!char.IsLetterOrDigit(vn[vi])&&vn[vi]!=95)okId=false; if(!okId) throw RichErr(ln,"E002","invalid assignment target "+vn,vn,"use a valid variable name like x = 10;"); string rh=line.Substring(eq+1).Trim(); bool isF=(!rh.Contains(((char)34).ToString())&&rh.Contains("."))||rh.StartsWith("sin(")||rh.StartsWith("cos(")||rh.StartsWith("sqrt(")||rh.StartsWith("invsqrt(")||rh.StartsWith("abs(")||rh.StartsWith("min(")||rh.StartsWith("max(")||rh.StartsWith("clamp(")||rh.StartsWith("lerp(")||rh.StartsWith("dot(")||rh.StartsWith("len(")||rh.StartsWith("nn_relu(")||rh.StartsWith("nn_sigmoid(")||rh.StartsWith("nn_tanh(")||rh.StartsWith("mse_loss_f32(")||rh.StartsWith("nn_dot_f32(")||rh.StartsWith("simd_sum_f32(")||rh.Contains("mem_rf32(")||rh.Contains("mem_rf64("); if(!isF){int ti=0;while(ti<rh.Length){if(char.IsLetter(rh[ti])||rh[ti]==95){int ts=ti;while(ti<rh.Length&&(char.IsLetterOrDigit(rh[ti])||rh[ti]==95))ti++;string tk=rh.Substring(ts,ti-ts);if(vars.ContainsKey(tk)&&vars[tk].BaseType=="f64"){isF=true;break;}}else ti++;}} AllocVar(vn,isF?"f64":"i64",false); optCount++; }
                         EmitAssignExpr(vars[vn], line.Substring(eq + 1).Trim(), ln);
                     } else { string tk = line.Split('(',' ',';')[0].Trim(); throw RichErr(ln, "E002", "invalid statement '" + tk + "'", tk, "run 'omv fix " + srcFile + "' to auto-repair typos or missing semicolons"); }
                 }
@@ -4006,7 +4006,7 @@ class OmpivecCompiler {
         foreach (KeyValuePair<string, VarInfo> kv in vars) {
             if (kv.Value.Rva >= DATA_RVA + 0x610 && !usedVars.Contains(kv.Key)) warnings.Add(srcFile + ": warning[W001]: variable '" + kv.Key + "' declared/assigned but never read");
         }
-        EmitShaderReloadHelper(); EmitFpsHudHelper(); EmitGpuTextHelper(); EmitGpuRectHelper(); EmitMegaPipelineHelper(); EmitRmsNormHelper(); EmitSoftmaxHelper(); EmitSiluHelper(); EmitGemmI8F32Helper(); EmitGemmF32Helper(); EmitAiMatmulHelper(); EmitHttpHelper(); EmitAudioToneHelper(); EmitFastCopyHelper(); EmitFastFillHelper(); EmitFastSwapHelper(); EmitScanHelper(); EmitHexDumpHelper(); EmitDiffHelper(); EmitWatchPollHelper(); EmitWorkers();
+        EmitShaderReloadHelper(); EmitFpsHudHelper(); EmitGpuTextHelper(); EmitGpuRectHelper(); EmitMegaPipelineHelper(); EmitRmsNormHelper(); EmitAiV3Helpers(); EmitSysV3Helpers(); EmitSoftmaxHelper(); EmitSiluHelper(); EmitGemmI8F32Helper(); EmitGemmF32Helper(); EmitAiMatmulHelper(); EmitHttpHelper(); EmitAudioToneHelper(); EmitFastCopyHelper(); EmitFastFillHelper(); EmitFastSwapHelper(); EmitScanHelper(); EmitHexDumpHelper(); EmitDiffHelper(); EmitWatchPollHelper(); EmitWorkers();
         return BuildPE64();
     }
 
@@ -4173,7 +4173,7 @@ class OmpivecCompiler {
             } else { NativeConfig.SaveDict(def); Console.WriteLine("ompivec: all session natives restored to defaults"); }
             return 0;
         }
-        string target = "exe", forceSub = "", encPass = ""; bool explain = false, showAsm = false, doFix = false, runCc = false, noTrimIat = false;
+        string target = "exe", forceSub = "", encPass = ""; bool explain = false, showAsm = false, doFix = false, runCc = false, noTrimIat = false, freestanding = false;
         List<string> pos = new List<string>();
         for (int i = 0; i < args.Length; i++) {
             if (args[i] == "--target" && i + 1 < args.Length) target = args[++i].ToLowerInvariant();
@@ -4182,14 +4182,14 @@ class OmpivecCompiler {
             else if (args[i] == "--fix") doFix = true;
             else if (args[i] == "--gui") forceSub = "gui";
             else if (args[i] == "--console") forceSub = "console";
-            else if (args[i] == "--no-trim-iat") noTrimIat = true;
+            else if (args[i] == "--no-trim-iat") noTrimIat = true; else if (args[i] == "--freestanding") freestanding = true;
             else if (args[i] == "--emit-offsets") { }
             else pos.Add(args[i]);
         }
-        if (pos.Count < 1) {
-            Console.WriteLine("ompivec 2.2.1 - guikerion");
+        if (args.Length >= 1 && (args[0] == "--version" || args[0] == "-v")) { Console.WriteLine("ompivec 3.0.0 - guikerion"); return 0; } if (pos.Count < 1) {
+            Console.WriteLine("ompivec 3.0.0 - guikerion");
             Console.WriteLine("usage: ompivec <source.omv> [out] [--target exe|dll|linux|omc|c|cpp|rs|js|py|h]");
-            Console.WriteLine("       [--gui|--console] [--no-trim-iat] [--emit-offsets] [--encrypt <key>] [--cc] [--fix] [--explain] [--asm]");
+            Console.WriteLine("       [--gui|--console] [--no-trim-iat] [--freestanding] [--version] [--emit-offsets] [--encrypt <key>] [--cc] [--fix] [--explain] [--asm]");
             Console.WriteLine("       ompivec --serve [--port N] [--dir P] | --http <M> <URL> | --ws-ping <url> | --json <str|file>");
             Console.WriteLine("       ompivec --inspect <bin> | --emulate <omv> | --to-audio <f> | --from-audio <wav>");
             Console.WriteLine("       ompivec --addon <list|enable|disable|new> | --native-list | --native-set <k> <v> | --native-restore [k]");
@@ -4229,7 +4229,7 @@ class OmpivecCompiler {
             }
             if (target == "linux" || target == "elf") {
                 string outFile = (pos.Count >= 2) ? pos[1] : Path.ChangeExtension(srcPath, ".elf");
-                byte[] elf = c.BuildElf64(src, Path.GetFileName(srcPath)); File.WriteAllBytes(outFile, elf);
+                byte[] elf = c.BuildElf64V3(src, Path.GetFileName(srcPath), freestanding); File.WriteAllBytes(outFile, elf);
                 Console.WriteLine("ompivec: built Linux ELF64 " + outFile + " (" + elf.Length + " bytes, no-libc, avx2+fma3)"); return 0;
             }
             if (target == "omc") {

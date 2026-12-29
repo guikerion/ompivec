@@ -15,6 +15,7 @@ jobs:
           .\ompivec.exe examples\memory_toolkit.omv test_mt.exe --console
           .\test_mt.exe
           .\ompivec.exe examples\plugin_dll.omv test_pl.dll --target dll
+          cmd /c tests\run_tests.cmd
   linux:
     runs-on: ubuntu-latest
     steps:

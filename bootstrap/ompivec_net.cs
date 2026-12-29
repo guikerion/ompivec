@@ -262,7 +262,7 @@ static class OmvHttpClient {
         req.Method = method.ToUpperInvariant();
         req.Timeout = timeoutMs > 0 ? timeoutMs : 15000;
         req.ReadWriteTimeout = req.Timeout;
-        req.UserAgent = "ompivec/2.2.1";
+        req.UserAgent = "ompivec/3.0.0";
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         string contentType = "application/json; charset=utf-8";
         if (headers != null) {
@@ -611,7 +611,7 @@ class OmvServer {
             }
             if (path == "/api/info") {
                 int wc; lock (hubLock) wc = wsClients.Count;
-                SendJson(st, 200, "OK", "{\"engine\":\"ompivec\",\"version\":\"2.2.1\",\"platform\":\"dotnet\",\"uptime_s\":" + (NowSec() - startedUtcSec) + ",\"requests\":" + Interlocked.Read(ref reqCount) + ",\"ws_clients\":" + wc + ",\"ws_messages\":" + Interlocked.Read(ref wsMsgCount) + ",\"proxy_enabled\":" + (AllowProxy ? "true" : "false") + "}"); return;
+                SendJson(st, 200, "OK", "{\"engine\":\"ompivec\",\"version\":\"3.0.0\",\"platform\":\"dotnet\",\"uptime_s\":" + (NowSec() - startedUtcSec) + ",\"requests\":" + Interlocked.Read(ref reqCount) + ",\"ws_clients\":" + wc + ",\"ws_messages\":" + Interlocked.Read(ref wsMsgCount) + ",\"proxy_enabled\":" + (AllowProxy ? "true" : "false") + "}"); return;
             }
             if (path == "/api/json" && method == "POST") {
                 object p; string e;
@@ -681,7 +681,7 @@ class OmvServer {
             if (path == "/") {
                 string idx = SafeResolve(PublicDir, "index.html");
                 if (idx != null && File.Exists(idx)) { SendHttp(st, 200, "OK", "text/html; charset=utf-8", File.ReadAllBytes(idx), null); return; }
-                SendJson(st, 200, "OK", "{\"service\":\"ompivec\",\"version\":\"2.2.1\",\"endpoints\":[\"/health\",\"/metrics\",\"/api/info\",\"/api/json\",\"/api/files\",\"/api/file?path=\",\"/api/omc?path=\",\"/api/proxy\",\"/static/\",\"/ws?room=\"]}"); return;
+                SendJson(st, 200, "OK", "{\"service\":\"ompivec\",\"version\":\"3.0.0\",\"endpoints\":[\"/health\",\"/metrics\",\"/api/info\",\"/api/json\",\"/api/files\",\"/api/file?path=\",\"/api/omc?path=\",\"/api/proxy\",\"/static/\",\"/ws?room=\"]}"); return;
             }
             SendJson(st, 404, "Not Found", "{\"error\":\"route_not_found\"}");
         } catch (Exception ex) {
