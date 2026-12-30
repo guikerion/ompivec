@@ -1,6 +1,6 @@
 <div align="center">
 
-# ompivec 2.2.1
+# ompivec
 
 **Direct x86-64 Machine-Code Compiler (`PE64 EXE` · `PE64 DLL` · `ELF64`) & Native HTTP/WebSocket Server**
 
